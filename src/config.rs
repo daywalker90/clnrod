@@ -75,10 +75,11 @@ async fn load_pubkey_list(
     let file_reader = BufReader::new(block_file);
     let mut file_lines = file_reader.lines();
     while let Some(line) = file_lines.next_line().await? {
+        let line = line.trim();
         if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
             continue;
         }
-        new_pubkey_list.insert(PublicKey::from_str(&line)?);
+        new_pubkey_list.insert(PublicKey::from_str(line)?);
     }
 
     Ok(new_pubkey_list)
@@ -124,10 +125,11 @@ pub async fn read_zeroconf_list(
     let file_reader = BufReader::new(block_file);
     let mut file_lines = file_reader.lines();
     while let Some(line) = file_lines.next_line().await? {
+        let line = line.trim();
         if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
             continue;
         }
-        new_zero_conf_list.insert(PublicKey::from_str(&line)?);
+        new_zero_conf_list.insert(PublicKey::from_str(line)?);
     }
 
     let mut zero_conf_list = zero_conf_list.lock();
@@ -420,5 +422,33 @@ mod tests {
         let empty = parse_option(OPT_CUSTOM_RULE, &json!("")).unwrap();
         check_option(&mut config, OPT_CUSTOM_RULE, &empty).unwrap();
         assert!(config.custom_rule.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_list_files_trim_whitespace() {
+        let dir = std::env::temp_dir().join(format!("clnrod_test_trim_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir).await;
+        fs::create_dir_all(&dir).await.unwrap();
+
+        let pk = "0380ef0209ff1b46c38a37cd40f613d1dae3eba481a909459d6c1434a0e56e5d8c";
+        let content = format!("   \n  # comment  \r\n\t// comment\n  {pk}  \r\n");
+        fs::write(dir.join("allowlist.txt"), &content)
+            .await
+            .unwrap();
+        fs::write(dir.join("zeroconflist.txt"), &content)
+            .await
+            .unwrap();
+
+        let expected = PublicKey::from_str(pk).unwrap();
+        let allow = load_pubkey_list(&dir, &BlockMode::Allow).await.unwrap();
+        assert_eq!(allow.len(), 1);
+        assert!(allow.contains(&expected));
+
+        let zc = Arc::new(Mutex::new(HashSet::new()));
+        let (removed, added) = read_zeroconf_list(zc.clone(), &dir).await.unwrap();
+        assert_eq!((removed, added), (0, 1));
+        assert!(zc.lock().contains(&expected));
+
+        let _ = fs::remove_dir_all(&dir).await;
     }
 }
