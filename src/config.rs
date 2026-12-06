@@ -356,5 +356,37 @@ fn activate_mail(config: &mut Config) {
         config.send_mail = true;
     } else {
         log::info!("Insufficient config for email notifications. Will not send emails");
+        config.send_mail = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_activate_mail_disables_when_config_cleared() {
+        let mut config = Config::new();
+        config.smtp_username = "user".to_string();
+        config.smtp_password = "secret".to_string();
+        config.smtp_server = "smtp.example.com".to_string();
+        config.smtp_port = 587;
+        config.email_from = Some(Mailbox::from_str("from@example.com").unwrap());
+        config.email_to = Some(Mailbox::from_str("to@example.com").unwrap());
+
+        activate_mail(&mut config);
+        assert!(config.send_mail);
+
+        config.smtp_port = 0;
+        activate_mail(&mut config);
+        assert!(!config.send_mail);
+
+        config.smtp_port = 587;
+        activate_mail(&mut config);
+        assert!(config.send_mail);
+
+        config.smtp_password.clear();
+        activate_mail(&mut config);
+        assert!(!config.send_mail);
     }
 }
