@@ -106,12 +106,16 @@ async fn main() -> Result<(), anyhow::Error> {
     let opt_notify_verbosity: DefaultStringConfigOption = ConfigOption::new_str_with_default(
         OPT_NOTIFY_VERBOSITY,
         &default_notify_verbosity,
-        "Set the verbosity level of notifications. One of: 'ERROR', 'ACCEPTED', 'ALL'",
+        "Set notification verbosity. Use 'error', 'accepted', or 'all'.",
     )
     .dynamic();
 
     let confplugin = match Builder::new(tokio::io::stdin(), tokio::io::stdout())
-        .rpcmethod("clnrod-reload", "Reloads rules from file.", clnrod_reload)
+        .rpcmethod(
+            "clnrod-reload",
+            "Reload allow, deny, and zeroconf list files.",
+            clnrod_reload,
+        )
         .rpcmethod_from_builder(
             RpcMethodBuilder::new("clnrod-testrule", clnrod_testrule)
                 .description("Test custom rule")
@@ -125,7 +129,7 @@ async fn main() -> Result<(), anyhow::Error> {
         )
         .rpcmethod_from_builder(
             RpcMethodBuilder::new("clnrod-managelists", clnrod_managelists)
-                .description("Manage allow, block or zeroconf list files")
+                .description("Manage allow, deny, or zeroconf list files.")
                 .usage("listtype operation pubkey"),
         )
         .setconfig_callback(setconfig_callback)
