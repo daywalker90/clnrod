@@ -321,6 +321,7 @@ pub async fn setconfig_callback(
                 data: None
             }))
         })?;
+        let _list_guard = plugin.state().list_lock.lock().await;
         let old_blockmode = plugin.state().config.lock().block_mode.clone();
         if old_blockmode != new_blockmode {
             let plugin_dir = Path::new(&plugin.configuration().lightning_dir).join(PLUGIN_NAME);
