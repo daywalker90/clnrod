@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     path::Path,
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
@@ -11,19 +12,19 @@ use crate::{abuse::evict_abuse, collect::CACHE_TTL, structs::PluginState};
 pub async fn refresh_alias_cache(plugin: Plugin<PluginState>) -> Result<(), anyhow::Error> {
     let now = Instant::now();
     log::debug!("Starting refresh_alias_cache task");
-    plugin.state().alias_cache.lock().clear();
 
     let rpc_path =
         Path::new(&plugin.configuration().lightning_dir).join(plugin.configuration().rpc_file);
     let mut rpc = ClnRpc::new(&rpc_path).await?;
 
     let listnodes = rpc.call_typed(&ListnodesRequest { id: None }).await?.nodes;
-    let mut alias_cache = plugin.state().alias_cache.lock();
+    let mut new_alias_cache = HashMap::with_capacity(listnodes.len());
     for node in listnodes {
         if let Some(a) = node.alias {
-            alias_cache.insert(node.nodeid, a);
+            new_alias_cache.insert(node.nodeid, a);
         }
     }
+    *plugin.state().alias_cache.lock() = new_alias_cache;
 
     log::debug!(
         "refresh_alias_cache done in: {}ms",
