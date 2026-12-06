@@ -15,12 +15,11 @@ use cln_rpc::{
 use serde_json::json;
 use tokio::{
     fs::{self},
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt},
     time,
 };
 
 use crate::{
-    OPT_BLOCK_MODE,
     PLUGIN_NAME,
     collect::{collect_data, ln_ping},
     config::{read_pubkey_list, read_zeroconf_list},
@@ -34,16 +33,9 @@ pub async fn clnrod_reload(
     plugin: Plugin<PluginState>,
     _args: serde_json::Value,
 ) -> Result<serde_json::Value, Error> {
+    let _list_guard = plugin.state().list_lock.lock().await;
     let plugin_dir = Path::new(&plugin.configuration().lightning_dir).join(PLUGIN_NAME);
-    let block_mode = BlockMode::from_str(
-        plugin
-            .option_str(OPT_BLOCK_MODE)
-            .unwrap()
-            .unwrap()
-            .as_str()
-            .unwrap(),
-    )
-    .unwrap();
+    let block_mode = plugin.state().config.lock().block_mode.clone();
 
     let (removed, added) =
         read_pubkey_list(plugin.state().pubkey_list.clone(), &plugin_dir, block_mode).await?;
@@ -284,6 +276,9 @@ pub async fn clnrod_managelists(
 ) -> Result<serde_json::Value, Error> {
     let (listtype_str, operation_str, pubkey_str) = parse_managelists_args(&args)?;
     let pubkey = PublicKey::from_str(pubkey_str).context("invalid pubkey")?;
+    let canonical_pubkey = pubkey.to_string();
+
+    let _list_guard = plugin.state().list_lock.lock().await;
 
     #[allow(clippy::collapsible_match)]
     match listtype_str {
@@ -322,19 +317,20 @@ pub async fn clnrod_managelists(
     }
 
     let clnrod_path = PathBuf::from_str(&plugin.configuration().lightning_dir)?.join(PLUGIN_NAME);
+    fs::create_dir_all(&clnrod_path).await?;
 
     match operation_str {
         "add" => {
             add_line(
                 clnrod_path.join(format!("{listtype_str}list.txt")),
-                pubkey_str,
+                &canonical_pubkey,
             )
             .await?;
         }
         "remove" => {
             remove_line(
                 clnrod_path.join(format!("{listtype_str}list.txt")),
-                pubkey_str,
+                &canonical_pubkey,
             )
             .await?;
         }
@@ -462,11 +458,27 @@ pub async fn add_line(path: impl AsRef<Path>, line: &str) -> Result<(), Error> {
     let _lock = FileLock::acquire(path).await?;
 
     let mut file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
         .create(true)
-        .append(true)
+        .truncate(false)
         .open(path)
         .await?;
 
+    let len = file.metadata().await?.len();
+    let needs_leading_newline = if len > 0 {
+        file.seek(io::SeekFrom::End(-1)).await?;
+        let mut last_byte = [0u8; 1];
+        file.read_exact(&mut last_byte).await?;
+        last_byte[0] != b'\n'
+    } else {
+        false
+    };
+
+    file.seek(io::SeekFrom::End(0)).await?;
+    if needs_leading_newline {
+        file.write_all(b"\n").await?;
+    }
     file.write_all(line.as_bytes()).await?;
     file.write_all(b"\n").await?;
     file.flush().await?;
@@ -488,7 +500,7 @@ pub async fn remove_line(path: impl AsRef<Path>, line: &str) -> Result<(), Error
 
     let filtered = content
         .lines()
-        .filter(|l| *l != line)
+        .filter(|l| !l.trim().eq_ignore_ascii_case(line.trim()))
         .collect::<Vec<_>>()
         .join("\n");
 
@@ -521,4 +533,46 @@ pub async fn remove_line(path: impl AsRef<Path>, line: &str) -> Result<(), Error
     fs::rename(&tmp_path, path).await?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_list_path(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("clnrod_test_{name}_{}.txt", std::process::id()))
+    }
+
+    #[tokio::test]
+    async fn test_add_line_inserts_newline_when_missing() {
+        let path = temp_list_path("no_trailing_nl");
+        let _ = fs::remove_file(&path).await;
+        let pk1 = "0380ef0209ff1b46c38a37cd40f613d1dae3eba481a909459d6c1434a0e56e5d8c";
+        let pk2 = "02eadbd9e7557375161df8b646776a547c5cbc2e95b3071ec81553f8ec2cea3b8c";
+        fs::write(&path, pk1).await.unwrap();
+
+        add_line(&path, pk2).await.unwrap();
+
+        let content = fs::read_to_string(&path).await.unwrap();
+        assert_eq!(content, format!("{pk1}\n{pk2}\n"));
+        let _ = fs::remove_file(&path).await;
+    }
+
+    #[tokio::test]
+    async fn test_remove_line_is_case_insensitive() {
+        let path = temp_list_path("case_insensitive_remove");
+        let _ = fs::remove_file(&path).await;
+        let pk_lower = "0380ef0209ff1b46c38a37cd40f613d1dae3eba481a909459d6c1434a0e56e5d8c";
+        let pk_upper = pk_lower.to_ascii_uppercase();
+        let pk_other = "02eadbd9e7557375161df8b646776a547c5cbc2e95b3071ec81553f8ec2cea3b8c";
+        fs::write(&path, format!("# comment\n{pk_upper}\n{pk_other}\n"))
+            .await
+            .unwrap();
+
+        remove_line(&path, pk_lower).await.unwrap();
+
+        let content = fs::read_to_string(&path).await.unwrap();
+        assert_eq!(content, format!("# comment\n{pk_other}\n"));
+        let _ = fs::remove_file(&path).await;
+    }
 }
