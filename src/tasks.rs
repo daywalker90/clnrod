@@ -33,13 +33,14 @@ pub async fn refresh_alias_cache(plugin: Plugin<PluginState>) -> Result<(), anyh
 }
 
 pub fn evict_cache(plugin: &Plugin<PluginState>) {
-    let now_unix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
-
-    let mut caches = plugin.state().peerdata_cache.lock();
-    caches.retain(|_, v| now_unix - v.age <= CACHE_TTL);
+    {
+        let mut caches = plugin.state().peerdata_cache.lock();
+        let now_unix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        caches.retain(|_, v| now_unix.saturating_sub(v.age) <= CACHE_TTL);
+    }
 
     evict_abuse(&plugin.state().abuse_cache);
 }
