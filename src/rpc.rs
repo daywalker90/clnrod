@@ -128,6 +128,7 @@ pub async fn clnrod_testrule(
             ));
         }
     };
+    parse_rule(rule)?;
     let data = collect_data(
         &plugin,
         pubkey,
