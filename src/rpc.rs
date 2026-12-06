@@ -23,7 +23,7 @@ use crate::{
     PLUGIN_NAME,
     collect::{collect_data, ln_ping},
     config::{read_pubkey_list, read_zeroconf_list},
-    notify::notify,
+    notify::{notify, notify_sync},
     parser::{evaluate_rule, parse_rule},
     structs::{BlockMode, ChannelFlags, ClnrodParser, NotifyVerbosity, PluginState},
     util::median,
@@ -173,16 +173,15 @@ pub async fn clnrod_testmail(
 ) -> Result<serde_json::Value, Error> {
     let config = plugin.state().config.lock().clone();
     if config.send_mail {
-        notify(
+        notify_sync(
             &plugin,
             "Clnrod TEST EMAIL",
             "called clnrod-testmail",
             None,
             None,
             NotifyVerbosity::Error,
-            true,
         )
-        .await;
+        .await?;
         return Ok(json!({"result":"success"}));
     }
     Ok(json!({"result":"not configured"}))
