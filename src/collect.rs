@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use tokio::time::{self, timeout};
 
 use crate::{
+    abuse::should_notify,
     notify::notify,
     structs::{
         AmbossResponse,
@@ -546,7 +547,7 @@ pub async fn ln_ping(
                     ),
                     Some(pubkey),
                     NotifyVerbosity::Error,
-                    true,
+                    should_notify(&plugin.state().abuse_cache, pubkey),
                 )
                 .await;
                 break;
