@@ -77,7 +77,7 @@ fn evict_oldest(cache: &mut HashMap<PublicKey, AbuseEntry>) {
     if cache.len() > MAX_ABUSE_ENTRIES {
         if let Some(oldest_key) = cache
             .iter()
-            .min_by_key(|(_, v)| v.last_try)
+            .min_by_key(|(_, v)| v.last_try.max(v.last_notified))
             .map(|(k, _)| *k)
         {
             cache.remove(&oldest_key);
@@ -128,19 +128,8 @@ pub fn evict_abuse(cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>) {
     cache.retain(|_, v| {
         unix_now_s.saturating_sub(v.last_try.max(v.last_notified)) <= ABUSE_NOTIFY_INTERVAL_SECS
     });
-    if cache.len() > MAX_ABUSE_ENTRIES {
-        let overflow = cache.len() - MAX_ABUSE_ENTRIES;
-        for _ in 0..overflow {
-            if let Some(oldest_key) = cache
-                .iter()
-                .min_by_key(|(_, v)| v.last_try)
-                .map(|(k, _)| *k)
-            {
-                cache.remove(&oldest_key);
-            } else {
-                break;
-            }
-        }
+    while cache.len() > MAX_ABUSE_ENTRIES {
+        evict_oldest(&mut cache);
     }
 }
 
@@ -271,5 +260,57 @@ mod tests {
         assert_eq!(cache.lock().get(&pk).unwrap().tries, ABUSE_THRESHOLD + 1);
         evict_abuse(&cache);
         assert!(cache.lock().contains_key(&pk));
+    }
+
+    #[test]
+    fn test_evict_oldest_uses_max_of_last_try_and_last_notified() {
+        let mut cache = HashMap::new();
+        let mut pks = Vec::with_capacity(MAX_ABUSE_ENTRIES + 1);
+        let mut counter: u64 = 1;
+        while pks.len() <= MAX_ABUSE_ENTRIES {
+            let mut bytes = [0u8; 33];
+            bytes[0] = 0x02;
+            bytes[25..33].copy_from_slice(&counter.to_be_bytes());
+            counter += 1;
+            if let Ok(pk) = PublicKey::from_slice(&bytes) {
+                pks.push(pk);
+            }
+        }
+
+        // Entry with old last_try but very recent last_notified should be kept.
+        let recent_notified = pks[0];
+        cache.insert(
+            recent_notified,
+            AbuseEntry {
+                tries: 0,
+                last_try: 100,
+                last_notified: 10_000,
+            },
+        );
+        // Entry with newer last_try than recent_notified, but never notified, is actually older overall.
+        let oldest_overall = pks[1];
+        cache.insert(
+            oldest_overall,
+            AbuseEntry {
+                tries: 1,
+                last_try: 200,
+                last_notified: 0,
+            },
+        );
+        for (i, &pk) in pks.iter().enumerate().skip(2) {
+            cache.insert(
+                pk,
+                AbuseEntry {
+                    tries: 1,
+                    last_try: 5_000 + i as u64,
+                    last_notified: 0,
+                },
+            );
+        }
+
+        evict_oldest(&mut cache);
+        assert_eq!(cache.len(), MAX_ABUSE_ENTRIES);
+        assert!(cache.contains_key(&recent_notified));
+        assert!(!cache.contains_key(&oldest_overall));
     }
 }
