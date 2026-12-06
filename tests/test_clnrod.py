@@ -557,6 +557,11 @@ def test_clnrod_zeroconflist(node_factory, get_plugin):  # noqa: F811
             channel_type=[12, 22, 46, 50],
         )
 
+    l1.daemon.wait_for_log(
+        r"Clnrod channel rejected\..*Requested zeroconf, but not on zeroconflist"
+    )
+    assert not l1.daemon.is_in_log(r"Clnrod channel accepted\.")
+
     with open(l1.info["lightning-dir"] + "/clnrod/zeroconflist.txt", "w") as af:
         af.writelines(l2.info["id"] + "\n")
 
@@ -572,6 +577,7 @@ def test_clnrod_zeroconflist(node_factory, get_plugin):  # noqa: F811
         announce=True,
         channel_type=[12, 22, 46, 50],
     )
+    l1.daemon.wait_for_log(r"Clnrod channel accepted\.")
 
     wait_for(lambda: len(l1.rpc.listpeerchannels(l2.info["id"])["channels"]) == 1)
 
@@ -795,3 +801,58 @@ def test_blockmode_switch_stale_list(node_factory, bitcoind, get_plugin):  # noq
             mindepth=1,
             announce=True,
         )
+
+
+def test_zeroconf_rejected_keeps_abuse_and_logs_rejection(
+    node_factory, get_plugin  # noqa: F811
+):
+    l1, l2 = node_factory.get_nodes(
+        2,
+        opts=[
+            {
+                "plugin": get_plugin,
+                "clnrod-customrule": "their_funding_sat >= 1000000",
+                "clnrod-denymessage": "No thanks",
+            },
+            {},
+        ],
+    )
+
+    l2.fundwallet(10_000_000)
+
+    # Two rejected attempts build up abuse history (threshold is 3).
+    for _ in range(2):
+        with pytest.raises(RpcError, match="No thanks"):
+            l2.rpc.fundchannel(
+                l1.info["id"] + "@localhost:" + str(l1.port),
+                500_000,
+                mindepth=1,
+            )
+
+    # A zeroconf request passing the custom rule from a peer not on
+    # zeroconflist.txt must be logged as rejected (not accepted) and must not
+    # clear abuse history.
+    with pytest.raises(
+        RpcError, match="You required zeroconf, but you're not on our allowlist"
+    ):
+        l2.rpc.fundchannel(
+            l1.info["id"] + "@localhost:" + str(l1.port),
+            1_000_000,
+            mindepth=0,
+            announce=True,
+            channel_type=[12, 22, 46, 50],
+        )
+
+    l1.daemon.wait_for_log(
+        r"Clnrod channel rejected\..*Requested zeroconf, but not on zeroconflist"
+    )
+    assert not l1.daemon.is_in_log(r"Clnrod channel accepted\.")
+
+    # Because abuse was not cleared, the next attempt is immediately throttled.
+    with pytest.raises(RpcError, match="No thanks"):
+        l2.rpc.fundchannel(
+            l1.info["id"] + "@localhost:" + str(l1.port),
+            1_000_000,
+            mindepth=1,
+        )
+    l1.daemon.wait_for_log(r"throttled after 3 failed attempts")

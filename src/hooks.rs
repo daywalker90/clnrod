@@ -20,21 +20,22 @@ pub async fn openchannel_hook(
     plugin: Plugin<PluginState>,
     event: OpenchannelEvent,
 ) -> Result<OpenchannelAction, Error> {
+    let zeroconf_channel = event
+        .openchannel
+        .channel_type
+        .as_ref()
+        .is_some_and(|ct| ct.bits.contains(&50));
+
     match release_hook(
         plugin.clone(),
         event.openchannel.id,
         event.openchannel.funding_msat,
         parse_channel_flags(event.openchannel.channel_flags),
+        zeroconf_channel,
     )
     .await
     {
         Ok(is_zeroconf_allowed) => {
-            let zeroconf_channel = if let Some(ct) = event.openchannel.channel_type {
-                ct.bits.contains(&50)
-            } else {
-                false
-            };
-
             let mindepth = if zeroconf_channel && is_zeroconf_allowed {
                 Some(0)
             } else {
@@ -68,6 +69,7 @@ pub async fn openchannel2_hook(
         event.openchannel2.id,
         event.openchannel2.their_funding_msat,
         parse_channel_flags(event.openchannel2.channel_flags),
+        false,
     )
     .await
     {
@@ -94,6 +96,7 @@ async fn release_hook(
     pubkey: PublicKey,
     their_funding_msat: Amount,
     channel_flags: ChannelFlags,
+    zeroconf_channel: bool,
 ) -> Result<bool, String> {
     let (config, list_matched) = {
         let config = plugin.state().config.lock();
@@ -168,30 +171,24 @@ async fn release_hook(
     match config.block_mode {
         BlockMode::Allow => {
             if list_matched {
-                notify(
+                finalize_accept(
                     &plugin,
-                    "Clnrod channel accepted.",
+                    pubkey,
                     "On allowlist",
-                    Some(pubkey),
-                    NotifyVerbosity::Accepted,
-                    true,
+                    zeroconf_channel,
+                    is_zeroconf_allowed,
                 )
-                .await;
-                clear_abuse(&plugin.state().abuse_cache, pubkey);
-                Ok(is_zeroconf_allowed)
+                .await
             } else if let Some(cu) = allowed_custom {
                 if cu.0 {
-                    notify(
+                    finalize_accept(
                         &plugin,
-                        "Clnrod channel accepted.",
+                        pubkey,
                         "Not on allowlist, but accepted by custom rule",
-                        Some(pubkey),
-                        NotifyVerbosity::Accepted,
-                        true,
+                        zeroconf_channel,
+                        is_zeroconf_allowed,
                     )
-                    .await;
-                    clear_abuse(&plugin.state().abuse_cache, pubkey);
-                    Ok(is_zeroconf_allowed)
+                    .await
                 } else {
                     let reject_reason = if let Some(rej_res) = cu.1 {
                         rej_res
@@ -239,17 +236,14 @@ async fn release_hook(
                 Err(create_reject_response(&config, "blacklisted"))
             } else if let Some(cu) = allowed_custom {
                 if cu.0 {
-                    notify(
+                    finalize_accept(
                         &plugin,
-                        "Clnrod channel accepted.",
+                        pubkey,
                         "Not on denylist and accepted by custom rule",
-                        Some(pubkey),
-                        NotifyVerbosity::Accepted,
-                        true,
+                        zeroconf_channel,
+                        is_zeroconf_allowed,
                     )
-                    .await;
-                    clear_abuse(&plugin.state().abuse_cache, pubkey);
-                    Ok(is_zeroconf_allowed)
+                    .await
                 } else {
                     let reject_reason = if let Some(rej_res) = cu.1 {
                         rej_res
@@ -271,20 +265,49 @@ async fn release_hook(
                     Err(create_reject_response(&config, &reject_reason))
                 }
             } else {
-                notify(
+                finalize_accept(
                     &plugin,
-                    "Clnrod channel accepted.",
+                    pubkey,
                     "not on denylist and no custom rule",
-                    Some(pubkey),
-                    NotifyVerbosity::Accepted,
-                    true,
+                    zeroconf_channel,
+                    is_zeroconf_allowed,
                 )
-                .await;
-                clear_abuse(&plugin.state().abuse_cache, pubkey);
-                Ok(is_zeroconf_allowed)
+                .await
             }
         }
     }
+}
+
+async fn finalize_accept(
+    plugin: &Plugin<PluginState>,
+    pubkey: PublicKey,
+    reason: &str,
+    zeroconf_channel: bool,
+    is_zeroconf_allowed: bool,
+) -> Result<bool, String> {
+    if zeroconf_channel && !is_zeroconf_allowed {
+        notify(
+            plugin,
+            "Clnrod channel rejected.",
+            "Requested zeroconf, but not on zeroconflist",
+            Some(pubkey),
+            NotifyVerbosity::All,
+            should_notify(&plugin.state().abuse_cache, pubkey),
+        )
+        .await;
+        return Ok(false);
+    }
+    notify(
+        plugin,
+        "Clnrod channel accepted.",
+        reason,
+        Some(pubkey),
+        NotifyVerbosity::Accepted,
+        true,
+    )
+    .await;
+    clear_abuse(&plugin.state().abuse_cache, pubkey);
+    Ok(is_zeroconf_allowed)
 }
 
 fn parse_channel_flags(channel_flags: u8) -> ChannelFlags {
