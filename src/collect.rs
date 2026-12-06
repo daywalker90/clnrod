@@ -173,7 +173,7 @@ async fn get_amboss_data(
 
     if response.status_code == 200 {
         let json_response: serde_json::Value = response.json()?;
-        log::debug!("amboss resonse: {json_response:#?}");
+        log::debug!("amboss response: {json_response:#?}");
         let amboss_response: AmbossResponse = serde_json::from_value(json_response)?;
 
         Ok(amboss_response)
