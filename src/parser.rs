@@ -226,43 +226,33 @@ fn evaluate_value(pair: &Pair<Rule>, variables: &PeerData) -> Result<u64, Error>
                 .ok_or_else(|| anyhow!("missing oneml_data"))?
                 .availability
                 .unwrap_or(u64::MAX)),
-            p if p.eq_ignore_ascii_case("amboss_capacity_rank") => {
-                if let Some(metrics) = &variables
-                    .amboss_data
-                    .as_ref()
-                    .ok_or_else(|| anyhow!("missing amboss_data"))?
-                    .get_node
-                    .graph_info
-                    .metrics
-                {
-                    Ok(metrics.capacity_rank)
-                } else {
-                    Ok(u64::MAX)
-                }
-            }
-            p if p.eq_ignore_ascii_case("amboss_channels_rank") => {
-                if let Some(metrics) = &variables
-                    .amboss_data
-                    .as_ref()
-                    .ok_or_else(|| anyhow!("missing amboss_data"))?
-                    .get_node
-                    .graph_info
-                    .metrics
-                {
-                    Ok(metrics.channels_rank)
-                } else {
-                    Ok(u64::MAX)
-                }
-            }
+            p if p.eq_ignore_ascii_case("amboss_capacity_rank") => Ok(variables
+                .amboss_data
+                .as_ref()
+                .ok_or_else(|| anyhow!("missing amboss_data"))?
+                .get_node
+                .as_ref()
+                .and_then(|n| n.graph_info.as_ref())
+                .and_then(|g| g.metrics.as_ref())
+                .map_or(u64::MAX, |m| m.capacity_rank)),
+            p if p.eq_ignore_ascii_case("amboss_channels_rank") => Ok(variables
+                .amboss_data
+                .as_ref()
+                .ok_or_else(|| anyhow!("missing amboss_data"))?
+                .get_node
+                .as_ref()
+                .and_then(|n| n.graph_info.as_ref())
+                .and_then(|g| g.metrics.as_ref())
+                .map_or(u64::MAX, |m| m.channels_rank)),
             p if p.eq_ignore_ascii_case("amboss_has_email") => Ok(u64::from(
                 variables
                     .amboss_data
                     .as_ref()
                     .ok_or_else(|| anyhow!("missing amboss_data"))?
                     .get_node
-                    .socials
-                    .info
                     .as_ref()
+                    .and_then(|n| n.socials.as_ref())
+                    .and_then(|s| s.info.as_ref())
                     .is_some_and(|i| i.email.is_some()),
             )),
             p if p.eq_ignore_ascii_case("amboss_has_linkedin") => Ok(u64::from(
@@ -271,9 +261,9 @@ fn evaluate_value(pair: &Pair<Rule>, variables: &PeerData) -> Result<u64, Error>
                     .as_ref()
                     .ok_or_else(|| anyhow!("missing amboss_data"))?
                     .get_node
-                    .socials
-                    .info
                     .as_ref()
+                    .and_then(|n| n.socials.as_ref())
+                    .and_then(|s| s.info.as_ref())
                     .is_some_and(|i| i.linkedin.is_some()),
             )),
             p if p.eq_ignore_ascii_case("amboss_has_nostr") => Ok(u64::from(
@@ -282,9 +272,9 @@ fn evaluate_value(pair: &Pair<Rule>, variables: &PeerData) -> Result<u64, Error>
                     .as_ref()
                     .ok_or_else(|| anyhow!("missing amboss_data"))?
                     .get_node
-                    .socials
-                    .info
                     .as_ref()
+                    .and_then(|n| n.socials.as_ref())
+                    .and_then(|s| s.info.as_ref())
                     .is_some_and(|i| i.nostr.is_some()),
             )),
             p if p.eq_ignore_ascii_case("amboss_has_telegram") => Ok(u64::from(
@@ -293,9 +283,9 @@ fn evaluate_value(pair: &Pair<Rule>, variables: &PeerData) -> Result<u64, Error>
                     .as_ref()
                     .ok_or_else(|| anyhow!("missing amboss_data"))?
                     .get_node
-                    .socials
-                    .info
                     .as_ref()
+                    .and_then(|n| n.socials.as_ref())
+                    .and_then(|s| s.info.as_ref())
                     .is_some_and(|i| i.telegram.is_some()),
             )),
             p if p.eq_ignore_ascii_case("amboss_has_twitter") => Ok(u64::from(
@@ -304,9 +294,9 @@ fn evaluate_value(pair: &Pair<Rule>, variables: &PeerData) -> Result<u64, Error>
                     .as_ref()
                     .ok_or_else(|| anyhow!("missing amboss_data"))?
                     .get_node
-                    .socials
-                    .info
                     .as_ref()
+                    .and_then(|n| n.socials.as_ref())
+                    .and_then(|s| s.info.as_ref())
                     .is_some_and(|i| i.twitter.is_some()),
             )),
             p if p.eq_ignore_ascii_case("amboss_has_website") => Ok(u64::from(
@@ -315,26 +305,21 @@ fn evaluate_value(pair: &Pair<Rule>, variables: &PeerData) -> Result<u64, Error>
                     .as_ref()
                     .ok_or_else(|| anyhow!("missing amboss_data"))?
                     .get_node
-                    .socials
-                    .info
                     .as_ref()
+                    .and_then(|n| n.socials.as_ref())
+                    .and_then(|s| s.info.as_ref())
                     .is_some_and(|i| i.website.is_some()),
             )),
-            p if p.eq_ignore_ascii_case("amboss_terminal_web_rank") => {
-                if let Some(term_web) = &variables
-                    .amboss_data
-                    .as_ref()
-                    .ok_or_else(|| anyhow!("missing amboss_data"))?
-                    .get_node
-                    .socials
-                    .lightning_labs
-                    .terminal_web
-                {
-                    Ok(term_web.position)
-                } else {
-                    Ok(u64::MAX)
-                }
-            }
+            p if p.eq_ignore_ascii_case("amboss_terminal_web_rank") => Ok(variables
+                .amboss_data
+                .as_ref()
+                .ok_or_else(|| anyhow!("missing amboss_data"))?
+                .get_node
+                .as_ref()
+                .and_then(|n| n.socials.as_ref())
+                .and_then(|s| s.lightning_labs.as_ref())
+                .and_then(|l| l.terminal_web.as_ref())
+                .map_or(u64::MAX, |t| t.position)),
             _ => Err(anyhow!("Invalid variable name: {}", pair.as_str())),
         },
         Rule::BOOLEAN => match pair.as_str() {
@@ -412,5 +397,79 @@ mod tests {
             let pairs = parse_rule(rule).unwrap();
             assert!(evaluate_rule(&parser, pairs, &data).is_err());
         }
+    }
+
+    #[test]
+    fn test_unknown_amboss_and_oneml_node_uses_worst_case_values() {
+        use std::str::FromStr;
+
+        use cln_rpc::primitives::PublicKey;
+        use serde_json::json;
+
+        use crate::structs::{
+            AmbossResponse,
+            ChannelFlags,
+            OneMl,
+            OpeningInfo,
+            PeerDataCache,
+            PeerInfo,
+        };
+
+        let amboss: AmbossResponse =
+            serde_json::from_value(json!({"data": {"getNode": null}})).unwrap();
+        let pk = PublicKey::from_str(
+            "0380ef0209ff1b46c38a37cd40f613d1dae3eba481a909459d6c1434a0e56e5d8c",
+        )
+        .unwrap();
+        let data = PeerData {
+            ping: None,
+            peerinfo: PeerInfo {
+                pubkey: pk,
+                channel_count: Some(0),
+                node_capacity_sat: None,
+                has_clearnet: None,
+                has_tor: None,
+                anchor_support: None,
+            },
+            openinginfo: OpeningInfo {
+                their_funding_sat: 100_000,
+                multi_channel_count: 1,
+                channel_flags: ChannelFlags { public: true },
+            },
+            oneml_data: Some(OneMl {
+                capacity: None,
+                channelcount: None,
+                age: None,
+                growth: None,
+                availability: None,
+            }),
+            amboss_data: Some(amboss.data),
+        };
+
+        let rendered = PeerDataCache {
+            peer_data: data.clone(),
+            age: 0,
+        }
+        .to_string();
+        assert!(rendered.contains("Amboss does not have any data for this node!"));
+
+        let parser = ClnrodParser::new();
+        let (ok, _) = evaluate_rule(
+            &parser,
+            parse_rule("amboss_capacity_rank < 1000").unwrap(),
+            &data,
+        )
+        .unwrap();
+        assert!(!ok);
+        let (ok, _) = evaluate_rule(
+            &parser,
+            parse_rule("amboss_has_email == false && amboss_terminal_web_rank > 1000").unwrap(),
+            &data,
+        )
+        .unwrap();
+        assert!(ok);
+        let (ok, _) =
+            evaluate_rule(&parser, parse_rule("oneml_capacity < 1000").unwrap(), &data).unwrap();
+        assert!(!ok);
     }
 }
