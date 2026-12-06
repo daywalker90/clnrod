@@ -561,7 +561,9 @@ pub async fn ln_ping(
             Err(e) => {
                 results.push(timeout_ms);
                 log::warn!("Ping error: {e}");
-                time::sleep(Duration::from_millis(250)).await;
+                if c < count {
+                    time::sleep(Duration::from_millis(250)).await;
+                }
                 continue;
             }
         };
@@ -571,7 +573,9 @@ pub async fn ln_ping(
         let ping = u16::try_from(now.elapsed().as_millis())?;
         log::info!("Pinged {pubkey} {c}/{count} times with {ping_length} bytes in {ping}ms");
         results.push(ping);
-        time::sleep(Duration::from_millis(250)).await;
+        if c < count {
+            time::sleep(Duration::from_millis(250)).await;
+        }
     }
 
     results.sort_unstable();
