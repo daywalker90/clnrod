@@ -21,7 +21,7 @@ use tokio::{
 
 use crate::{
     PLUGIN_NAME,
-    collect::{collect_data, ln_ping},
+    collect::{MAX_PING_LENGTH, collect_data, ln_ping},
     config::{read_pubkey_list, read_zeroconf_list},
     notify::{notify, notify_sync},
     parser::{evaluate_rule, parse_rule},
@@ -247,8 +247,8 @@ pub async fn clnrod_testping(
     if count < 1 {
         return Err(anyhow!("count must be >=1"));
     }
-    if length < 1 {
-        return Err(anyhow!("length must be >=1"));
+    if !(1..=MAX_PING_LENGTH).contains(&length) {
+        return Err(anyhow!("length must be between 1 and {MAX_PING_LENGTH}"));
     }
     let pubkey = PublicKey::from_str(pubkey_str).context("invalid pubkey")?;
 

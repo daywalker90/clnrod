@@ -26,6 +26,7 @@ use crate::{
     OPT_SMTP_USERNAME,
     PLUGIN_NAME,
     PluginState,
+    collect::MAX_PING_LENGTH,
     parser::parse_rule,
     structs::{BlockMode, Config, NotifyVerbosity},
 };
@@ -222,6 +223,11 @@ fn check_option(config: &mut Config, name: &str, value: &options::Value) -> Resu
                 .context(format!("{OPT_PING_LENGTH} out of valid range"))?;
             if ping_length == 0 {
                 return Err(anyhow!("{OPT_PING_LENGTH} must be greater than 0"));
+            }
+            if ping_length > MAX_PING_LENGTH {
+                return Err(anyhow!(
+                    "{OPT_PING_LENGTH} out of valid range (max {MAX_PING_LENGTH})"
+                ));
             }
             config.ping_length = ping_length;
         }
@@ -450,5 +456,28 @@ mod tests {
         assert!(zc.lock().contains(&expected));
 
         let _ = fs::remove_dir_all(&dir).await;
+    }
+
+    #[test]
+    fn test_ping_length_respects_bolt1_max() {
+        let mut config = Config::new();
+        assert!(
+            check_option(
+                &mut config,
+                OPT_PING_LENGTH,
+                &options::Value::Integer(i64::from(MAX_PING_LENGTH)),
+            )
+            .is_ok()
+        );
+        assert_eq!(config.ping_length, MAX_PING_LENGTH);
+        assert!(
+            check_option(
+                &mut config,
+                OPT_PING_LENGTH,
+                &options::Value::Integer(i64::from(MAX_PING_LENGTH) + 1),
+            )
+            .is_err()
+        );
+        assert!(check_option(&mut config, OPT_PING_LENGTH, &options::Value::Integer(0)).is_err());
     }
 }
