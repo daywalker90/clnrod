@@ -56,11 +56,10 @@ pub async fn read_config(
     Ok(())
 }
 
-pub async fn read_pubkey_list(
-    pubkey_list: Arc<Mutex<HashSet<PublicKey>>>,
+async fn load_pubkey_list(
     plugin_dir: &Path,
-    block_mode: BlockMode,
-) -> Result<(usize, usize), Error> {
+    block_mode: &BlockMode,
+) -> Result<HashSet<PublicKey>, Error> {
     let file_path = match block_mode {
         BlockMode::Allow => plugin_dir.join("allowlist.txt"),
         BlockMode::Deny => plugin_dir.join("denylist.txt"),
@@ -82,16 +81,31 @@ pub async fn read_pubkey_list(
         new_pubkey_list.insert(PublicKey::from_str(&line)?);
     }
 
-    let mut pubkey_list = pubkey_list.lock();
+    Ok(new_pubkey_list)
+}
 
+fn replace_pubkey_list(
+    pubkey_list: &mut HashSet<PublicKey>,
+    new_pubkey_list: HashSet<PublicKey>,
+) -> (usize, usize) {
     let removed = pubkey_list.difference(&new_pubkey_list).count();
     log::info!("Reload: Removed {removed} peers");
 
-    let added = new_pubkey_list.difference(&pubkey_list).count();
+    let added = new_pubkey_list.difference(pubkey_list).count();
     log::info!("Reload: Added {added} peers");
 
     *pubkey_list = new_pubkey_list;
-    Ok((removed, added))
+    (removed, added)
+}
+
+pub async fn read_pubkey_list(
+    pubkey_list: Arc<Mutex<HashSet<PublicKey>>>,
+    plugin_dir: &Path,
+    block_mode: BlockMode,
+) -> Result<(usize, usize), Error> {
+    let new_pubkey_list = load_pubkey_list(plugin_dir, &block_mode).await?;
+    let mut pubkey_list = pubkey_list.lock();
+    Ok(replace_pubkey_list(&mut pubkey_list, new_pubkey_list))
 }
 
 pub async fn read_zeroconf_list(
@@ -299,11 +313,25 @@ pub async fn setconfig_callback(
         }))
     })?;
 
-    let old_blockmode;
-    let new_blockmode;
-    {
+    if name.eq(OPT_BLOCK_MODE) {
+        let new_blockmode = BlockMode::from_str(opt_value.as_str().unwrap()).map_err(|e| {
+            anyhow!(json!(RpcError {
+                code: Some(-32602),
+                message: e.to_string(),
+                data: None
+            }))
+        })?;
+        let old_blockmode = plugin.state().config.lock().block_mode.clone();
+        if old_blockmode != new_blockmode {
+            let plugin_dir = Path::new(&plugin.configuration().lightning_dir).join(PLUGIN_NAME);
+            let new_list = load_pubkey_list(&plugin_dir, &new_blockmode).await?;
+            let mut config = plugin.state().config.lock();
+            let mut pubkey_list = plugin.state().pubkey_list.lock();
+            config.block_mode = new_blockmode;
+            replace_pubkey_list(&mut pubkey_list, new_list);
+        }
+    } else {
         let mut config = plugin.state().config.lock();
-        old_blockmode = config.block_mode.clone();
         check_option(&mut config, name, &opt_value).map_err(|e| {
             anyhow!(json!(RpcError {
                 code: Some(-32602),
@@ -311,22 +339,8 @@ pub async fn setconfig_callback(
                 data: None
             }))
         })?;
-        new_blockmode = config.block_mode.clone();
 
         activate_mail(&mut config);
-    }
-
-    if old_blockmode != new_blockmode {
-        if let Err(e) = read_pubkey_list(
-            plugin.state().pubkey_list.clone(),
-            &Path::new(&plugin.configuration().lightning_dir).join(PLUGIN_NAME),
-            new_blockmode,
-        )
-        .await
-        {
-            plugin.state().config.lock().block_mode = old_blockmode;
-            return Err(e);
-        }
     }
 
     if name.eq(OPT_CUSTOM_RULE) {
