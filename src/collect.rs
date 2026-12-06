@@ -37,6 +37,8 @@ use crate::{
 
 pub const CACHE_TTL: u64 = 3_600;
 pub const MAX_CACHE_ENTRIES: usize = 1_000;
+// BOLT 1: num_pong_bytes >= 65532 instructs the peer not to reply with a pong.
+pub const MAX_PING_LENGTH: u16 = 65_531;
 
 async fn get_oneml_data(
     pubkey: PublicKey,
