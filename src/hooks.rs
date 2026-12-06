@@ -95,10 +95,11 @@ async fn release_hook(
     their_funding_msat: Amount,
     channel_flags: ChannelFlags,
 ) -> Result<bool, String> {
-    let pubkey_list = plugin.state().pubkey_list.lock().clone();
-    let config = plugin.state().config.lock().clone();
-
-    let list_matched = pubkey_list.contains(&pubkey);
+    let (config, list_matched) = {
+        let config = plugin.state().config.lock();
+        let pubkey_list = plugin.state().pubkey_list.lock();
+        (config.clone(), pubkey_list.contains(&pubkey))
+    };
     let is_zeroconf_allowed = plugin.state().zero_conf_list.lock().contains(&pubkey);
     log::debug!(
         "release_hook: start, list_matched:{list_matched},\
