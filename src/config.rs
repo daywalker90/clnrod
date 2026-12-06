@@ -209,8 +209,11 @@ fn check_option(config: &mut Config, name: &str, value: &options::Value) -> Resu
             }
         }
         n if n.eq(OPT_CUSTOM_RULE) => {
-            parse_rule(value.as_str().unwrap())?;
-            config.custom_rule = value.as_str().unwrap().to_string();
+            let cr_str = value.as_str().unwrap();
+            if !cr_str.is_empty() {
+                parse_rule(cr_str)?;
+            }
+            config.custom_rule = cr_str.to_string();
         }
         n if n.eq(OPT_PING_LENGTH) => {
             let ping_length = u16::try_from(value.as_i64().unwrap())
@@ -261,7 +264,9 @@ fn parse_option(name: &str, value: &serde_json::Value) -> Result<options::Value,
         }
         n if n.eq(OPT_CUSTOM_RULE) => {
             if let Some(cr_str) = value.as_str() {
-                parse_rule(cr_str)?;
+                if !cr_str.is_empty() {
+                    parse_rule(cr_str)?;
+                }
                 Ok(options::Value::String(cr_str.to_string()))
             } else {
                 Err(anyhow!("{OPT_CUSTOM_RULE} is not a string!"))
@@ -403,5 +408,17 @@ mod tests {
         config.smtp_password.clear();
         activate_mail(&mut config);
         assert!(!config.send_mail);
+    }
+
+    #[test]
+    fn test_custom_rule_can_be_cleared() {
+        let mut config = Config::new();
+        let val = parse_option(OPT_CUSTOM_RULE, &json!("public == true")).unwrap();
+        check_option(&mut config, OPT_CUSTOM_RULE, &val).unwrap();
+        assert_eq!(config.custom_rule, "public == true");
+
+        let empty = parse_option(OPT_CUSTOM_RULE, &json!("")).unwrap();
+        check_option(&mut config, OPT_CUSTOM_RULE, &empty).unwrap();
+        assert!(config.custom_rule.is_empty());
     }
 }
