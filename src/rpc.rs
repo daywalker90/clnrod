@@ -82,8 +82,8 @@ pub async fn clnrod_testrule(
                     .ok_or_else(|| anyhow!("rule: not a valid string"))?
             } else {
                 return Err(anyhow!(
-                    "Invalid input! Use command like this: lightning-cli clnrod-testrule \
-                    rule='x == 5' pubkey=XXXXX their_funding_sat=50000 public=true"
+                    "Invalid input! Use command like this: lightning-cli clnrod-testrule -k \
+                    rule='public == true' pubkey=XXXXX their_funding_sat=50000 public=true"
                 ));
             };
             (pubkey, public, their_funding_msat, rule)
@@ -115,16 +115,16 @@ pub async fn clnrod_testrule(
                     .ok_or_else(|| anyhow!("rule: not a valid string"))?
             } else {
                 return Err(anyhow!(
-                    "Invalid input! Use command like this: lightning-cli clnrod-testparse \
-                    rule='x == 5' pubkey=XXXXX their_funding_sat=50000 public=true"
+                    "Invalid input! Use command like this: lightning-cli clnrod-testrule -k \
+                    rule='public == true' pubkey=XXXXX their_funding_sat=50000 public=true"
                 ));
             };
             (pubkey, public, their_funding_msat, rule)
         }
         _ => {
             return Err(anyhow!(
-                "Invalid input! Use command like this: lightning-cli clnrod-testparse rule='x == 5' \
-            pubkey=XXXXX their_funding_sat=50000 public=true"
+                "Invalid input! Use command like this: lightning-cli clnrod-testrule -k \
+                rule='public == true' pubkey=XXXXX their_funding_sat=50000 public=true"
             ));
         }
     };
@@ -215,7 +215,7 @@ pub async fn clnrod_testping(
                 return Err(anyhow!(
                     "Invalid amount of arguments! \
                 Only provide the pubkey of the node you want to ping and optionally \
-                how often you want to ping."
+                how often you want to ping and the ping length."
                 ));
             }
             let pubkey_str = a
@@ -238,9 +238,9 @@ pub async fn clnrod_testping(
         }
         _ => {
             return Err(anyhow!(
-                "Invalid input! Use command like this: `lightning-cli clnrod-ping -k pubkey=<pubkey> \
-            [count=<count>] [length=<length>]` or this: \
-            `lightning-cli clnrod-ping <pubkey> [<count>] [<length>]`"
+                "Invalid input! Use command like this: `lightning-cli clnrod-testping -k \
+            pubkey=<pubkey> [count=<count>] [length=<length>]` or this: \
+            `lightning-cli clnrod-testping <pubkey> [<count>] [<length>]`"
             ));
         }
     };
