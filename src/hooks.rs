@@ -145,13 +145,20 @@ async fn release_hook(
                 return Err(create_reject_response(&config, "internal error"));
             }
         };
-        if data.peerinfo.channel_count == Some(0) {
-            record_abuse(&plugin.state().abuse_cache, pubkey);
-        }
         let parser = ClnrodParser::new();
         match evaluate_rule(&parser, parse_rule(&config.custom_rule).unwrap(), &data) {
-            Ok(o) => Some(o),
+            Ok(o) => {
+                if (!o.0 || (zeroconf_channel && !is_zeroconf_allowed))
+                    && data.peerinfo.channel_count == Some(0)
+                {
+                    record_abuse(&plugin.state().abuse_cache, pubkey);
+                }
+                Some(o)
+            }
             Err(e) => {
+                if data.peerinfo.channel_count == Some(0) {
+                    record_abuse(&plugin.state().abuse_cache, pubkey);
+                }
                 notify(
                     &plugin,
                     "Clnrod channel rejected. EVALUATE_RULE ERROR",
