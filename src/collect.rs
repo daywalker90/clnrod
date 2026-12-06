@@ -446,7 +446,7 @@ pub async fn collect_data(
     }
     log::debug!("collect_data: oneml_data: {:#?}", peer_data.oneml_data);
 
-    if !from_testrule {
+    if !from_testrule && !cache_hit {
         let mut cache = plugin.state().peerdata_cache.lock();
         let unix_now_s = SystemTime::now()
             .duration_since(UNIX_EPOCH)
