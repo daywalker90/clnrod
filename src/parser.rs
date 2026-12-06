@@ -413,14 +413,7 @@ mod tests {
         use cln_rpc::primitives::PublicKey;
         use serde_json::json;
 
-        use crate::structs::{
-            AmbossResponse,
-            ChannelFlags,
-            OneMl,
-            OpeningInfo,
-            PeerDataCache,
-            PeerInfo,
-        };
+        use crate::structs::{AmbossResponse, ChannelFlags, OneMl, OpeningInfo, PeerInfo};
 
         let amboss: AmbossResponse =
             serde_json::from_value(json!({"data": {"getNode": null}})).unwrap();
@@ -453,11 +446,7 @@ mod tests {
             amboss_data: Some(amboss.data),
         };
 
-        let rendered = PeerDataCache {
-            peer_data: data.clone(),
-            age: 0,
-        }
-        .to_string();
+        let rendered = data.to_string();
         assert!(rendered.contains("Amboss does not have any data for this node!"));
 
         let parser = ClnrodParser::new();

@@ -1,7 +1,7 @@
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 
 use anyhow::{Error, anyhow};
@@ -35,7 +35,7 @@ use crate::{
     util::median,
 };
 
-pub const CACHE_TTL: u64 = 3_600;
+pub const CACHE_TTL: Duration = Duration::from_secs(3_600);
 pub const MAX_CACHE_ENTRIES: usize = 1_000;
 // BOLT 1: num_pong_bytes >= 65532 instructs the peer not to reply with a pong.
 pub const MAX_PING_LENGTH: u16 = 65_531;
@@ -340,12 +340,8 @@ pub async fn collect_data(
 
     if !from_testrule {
         let cache_guard = plugin.state().peerdata_cache.lock();
-        let unix_now_s = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
         if let Some(cache) = cache_guard.get(&pubkey) {
-            if unix_now_s.saturating_sub(cache.age) <= CACHE_TTL {
+            if cache.age.elapsed() <= CACHE_TTL {
                 log::debug!("collect_data: cache hit");
                 cache_hit = true;
                 peer_data.ping = cache.peer_data.ping;
@@ -460,15 +456,11 @@ pub async fn collect_data(
 
     if !from_testrule && !cache_hit {
         let mut cache = plugin.state().peerdata_cache.lock();
-        let unix_now_s = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
         cache.insert(
             pubkey,
             PeerDataCache {
                 peer_data: peer_data.clone(),
-                age: unix_now_s,
+                age: Instant::now(),
             },
         );
         if cache.len() > MAX_CACHE_ENTRIES {
