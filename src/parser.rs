@@ -163,63 +163,74 @@ fn evaluate_value(pair: &Pair<Rule>, variables: &PeerData) -> Result<u64, Error>
             p if p.eq_ignore_ascii_case("their_funding_sat") => {
                 Ok(variables.openinginfo.their_funding_sat)
             }
-            p if p.eq_ignore_ascii_case("cln_node_capacity_sat") => {
-                Ok(variables.peerinfo.node_capacity_sat.unwrap())
-            }
-            p if p.eq_ignore_ascii_case("cln_channel_count") => {
-                Ok(variables.peerinfo.channel_count.unwrap())
-            }
+            p if p.eq_ignore_ascii_case("cln_node_capacity_sat") => variables
+                .peerinfo
+                .node_capacity_sat
+                .ok_or_else(|| anyhow!("missing cln_node_capacity_sat")),
+            p if p.eq_ignore_ascii_case("cln_channel_count") => variables
+                .peerinfo
+                .channel_count
+                .ok_or_else(|| anyhow!("missing cln_channel_count")),
             p if p.eq_ignore_ascii_case("cln_multi_channel_count") => {
                 Ok(variables.openinginfo.multi_channel_count)
             }
-            p if p.eq_ignore_ascii_case("cln_has_clearnet") => {
-                Ok(u64::from(variables.peerinfo.has_clearnet.unwrap()))
-            }
-            p if p.eq_ignore_ascii_case("cln_has_tor") => {
-                Ok(u64::from(variables.peerinfo.has_tor.unwrap()))
-            }
-            p if p.eq_ignore_ascii_case("cln_anchor_support") => {
-                Ok(u64::from(variables.peerinfo.anchor_support.unwrap()))
-            }
+            p if p.eq_ignore_ascii_case("cln_has_clearnet") => variables
+                .peerinfo
+                .has_clearnet
+                .map(u64::from)
+                .ok_or_else(|| anyhow!("missing cln_has_clearnet")),
+            p if p.eq_ignore_ascii_case("cln_has_tor") => variables
+                .peerinfo
+                .has_tor
+                .map(u64::from)
+                .ok_or_else(|| anyhow!("missing cln_has_tor")),
+            p if p.eq_ignore_ascii_case("cln_anchor_support") => variables
+                .peerinfo
+                .anchor_support
+                .map(u64::from)
+                .ok_or_else(|| anyhow!("missing cln_anchor_support")),
             p if p.eq_ignore_ascii_case("public") => {
                 Ok(u64::from(variables.openinginfo.channel_flags.public))
             }
-            p if p.eq_ignore_ascii_case("ping") => Ok(u64::from(variables.ping.unwrap())),
+            p if p.eq_ignore_ascii_case("ping") => variables
+                .ping
+                .map(u64::from)
+                .ok_or_else(|| anyhow!("missing ping")),
             p if p.eq_ignore_ascii_case("oneml_capacity") => Ok(variables
                 .oneml_data
                 .as_ref()
-                .unwrap()
+                .ok_or_else(|| anyhow!("missing oneml_data"))?
                 .capacity
                 .unwrap_or(u64::MAX)),
             p if p.eq_ignore_ascii_case("oneml_channelcount") => Ok(variables
                 .oneml_data
                 .as_ref()
-                .unwrap()
+                .ok_or_else(|| anyhow!("missing oneml_data"))?
                 .channelcount
                 .unwrap_or(u64::MAX)),
             p if p.eq_ignore_ascii_case("oneml_age") => Ok(variables
                 .oneml_data
                 .as_ref()
-                .unwrap()
+                .ok_or_else(|| anyhow!("missing oneml_data"))?
                 .age
                 .unwrap_or(u64::MAX)),
             p if p.eq_ignore_ascii_case("oneml_growth") => Ok(variables
                 .oneml_data
                 .as_ref()
-                .unwrap()
+                .ok_or_else(|| anyhow!("missing oneml_data"))?
                 .growth
                 .unwrap_or(u64::MAX)),
             p if p.eq_ignore_ascii_case("oneml_availability") => Ok(variables
                 .oneml_data
                 .as_ref()
-                .unwrap()
+                .ok_or_else(|| anyhow!("missing oneml_data"))?
                 .availability
                 .unwrap_or(u64::MAX)),
             p if p.eq_ignore_ascii_case("amboss_capacity_rank") => {
                 if let Some(metrics) = &variables
                     .amboss_data
                     .as_ref()
-                    .unwrap()
+                    .ok_or_else(|| anyhow!("missing amboss_data"))?
                     .get_node
                     .graph_info
                     .metrics
@@ -233,7 +244,7 @@ fn evaluate_value(pair: &Pair<Rule>, variables: &PeerData) -> Result<u64, Error>
                 if let Some(metrics) = &variables
                     .amboss_data
                     .as_ref()
-                    .unwrap()
+                    .ok_or_else(|| anyhow!("missing amboss_data"))?
                     .get_node
                     .graph_info
                     .metrics
@@ -247,7 +258,7 @@ fn evaluate_value(pair: &Pair<Rule>, variables: &PeerData) -> Result<u64, Error>
                 variables
                     .amboss_data
                     .as_ref()
-                    .unwrap()
+                    .ok_or_else(|| anyhow!("missing amboss_data"))?
                     .get_node
                     .socials
                     .info
@@ -258,7 +269,7 @@ fn evaluate_value(pair: &Pair<Rule>, variables: &PeerData) -> Result<u64, Error>
                 variables
                     .amboss_data
                     .as_ref()
-                    .unwrap()
+                    .ok_or_else(|| anyhow!("missing amboss_data"))?
                     .get_node
                     .socials
                     .info
@@ -269,7 +280,7 @@ fn evaluate_value(pair: &Pair<Rule>, variables: &PeerData) -> Result<u64, Error>
                 variables
                     .amboss_data
                     .as_ref()
-                    .unwrap()
+                    .ok_or_else(|| anyhow!("missing amboss_data"))?
                     .get_node
                     .socials
                     .info
@@ -280,7 +291,7 @@ fn evaluate_value(pair: &Pair<Rule>, variables: &PeerData) -> Result<u64, Error>
                 variables
                     .amboss_data
                     .as_ref()
-                    .unwrap()
+                    .ok_or_else(|| anyhow!("missing amboss_data"))?
                     .get_node
                     .socials
                     .info
@@ -291,7 +302,7 @@ fn evaluate_value(pair: &Pair<Rule>, variables: &PeerData) -> Result<u64, Error>
                 variables
                     .amboss_data
                     .as_ref()
-                    .unwrap()
+                    .ok_or_else(|| anyhow!("missing amboss_data"))?
                     .get_node
                     .socials
                     .info
@@ -302,7 +313,7 @@ fn evaluate_value(pair: &Pair<Rule>, variables: &PeerData) -> Result<u64, Error>
                 variables
                     .amboss_data
                     .as_ref()
-                    .unwrap()
+                    .ok_or_else(|| anyhow!("missing amboss_data"))?
                     .get_node
                     .socials
                     .info
@@ -313,7 +324,7 @@ fn evaluate_value(pair: &Pair<Rule>, variables: &PeerData) -> Result<u64, Error>
                 if let Some(term_web) = &variables
                     .amboss_data
                     .as_ref()
-                    .unwrap()
+                    .ok_or_else(|| anyhow!("missing amboss_data"))?
                     .get_node
                     .socials
                     .lightning_labs
@@ -359,5 +370,47 @@ mod tests {
     #[test]
     fn test_parse_rule_accepts_normal_rule() {
         assert!(parse_rule("public == true && their_funding_sat > 100000").is_ok());
+    }
+
+    #[test]
+    fn test_evaluate_rule_missing_data_returns_error() {
+        use std::str::FromStr;
+
+        use cln_rpc::primitives::PublicKey;
+
+        use crate::structs::{ChannelFlags, OpeningInfo, PeerInfo};
+
+        let pk = PublicKey::from_str(
+            "0380ef0209ff1b46c38a37cd40f613d1dae3eba481a909459d6c1434a0e56e5d8c",
+        )
+        .unwrap();
+        let data = PeerData {
+            ping: None,
+            peerinfo: PeerInfo {
+                pubkey: pk,
+                channel_count: None,
+                node_capacity_sat: None,
+                has_clearnet: None,
+                has_tor: None,
+                anchor_support: None,
+            },
+            openinginfo: OpeningInfo {
+                their_funding_sat: 100_000,
+                multi_channel_count: 1,
+                channel_flags: ChannelFlags { public: true },
+            },
+            oneml_data: None,
+            amboss_data: None,
+        };
+        let parser = ClnrodParser::new();
+        for rule in [
+            "ping < 100",
+            "cln_node_capacity_sat > 0",
+            "oneml_capacity < 100",
+            "amboss_capacity_rank < 100",
+        ] {
+            let pairs = parse_rule(rule).unwrap();
+            assert!(evaluate_rule(&parser, pairs, &data).is_err());
+        }
     }
 }

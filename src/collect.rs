@@ -463,17 +463,19 @@ pub async fn collect_data(
     }
     log::debug!("collect_data: oneml_data: {:#?}", peer_data.oneml_data);
 
-    let mut cache = plugin.state().peerdata_cache.lock();
-    cache.insert(
-        pubkey,
-        PeerDataCache {
-            peer_data: peer_data.clone(),
-            age: unix_now_s,
-        },
-    );
-    if cache.len() > MAX_CACHE_ENTRIES {
-        if let Some(oldest_key) = cache.iter().min_by_key(|(_, v)| v.age).map(|(k, _)| *k) {
-            cache.remove(&oldest_key);
+    if !from_testrule {
+        let mut cache = plugin.state().peerdata_cache.lock();
+        cache.insert(
+            pubkey,
+            PeerDataCache {
+                peer_data: peer_data.clone(),
+                age: unix_now_s,
+            },
+        );
+        if cache.len() > MAX_CACHE_ENTRIES {
+            if let Some(oldest_key) = cache.iter().min_by_key(|(_, v)| v.age).map(|(k, _)| *k) {
+                cache.remove(&oldest_key);
+            }
         }
     }
     log::debug!("collect_data: done");
