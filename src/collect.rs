@@ -442,7 +442,7 @@ pub async fn collect_data(
         match gdata.await {
             Ok(Ok(info)) => peer_data.peerinfo = info,
             Ok(Err(e)) => {
-                if custom_rule.to_ascii_lowercase().contains("cln_") {
+                if rule_uses_gossip(custom_rule) {
                     return Err(e);
                 }
                 log::debug!("collect_data: peer not in gossip graph: {e}");
@@ -579,4 +579,44 @@ pub async fn ln_ping(
         return Err(anyhow!("got no ping values"));
     }
     Ok(results)
+}
+
+fn rule_uses_gossip(custom_rule: &str) -> bool {
+    let lower = custom_rule.to_ascii_lowercase();
+    [
+        "cln_node_capacity_sat",
+        "cln_channel_count",
+        "cln_has_clearnet",
+        "cln_has_tor",
+        "cln_anchor_support",
+    ]
+    .iter()
+    .any(|var| lower.contains(var))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_rule_uses_gossip_excludes_multi_channel_count() {
+        assert!(!rule_uses_gossip(
+            "their_funding_sat >= 1000000 && cln_multi_channel_count <= 1"
+        ));
+        assert!(!rule_uses_gossip("CLN_MULTI_CHANNEL_COUNT == 1"));
+    }
+
+    #[test]
+    fn test_rule_uses_gossip_detects_gossip_variables() {
+        for var in [
+            "cln_node_capacity_sat",
+            "cln_channel_count",
+            "cln_has_clearnet",
+            "cln_has_tor",
+            "cln_anchor_support",
+            "CLN_CHANNEL_COUNT",
+        ] {
+            assert!(rule_uses_gossip(&format!("{var} >= 1")));
+        }
+    }
 }
