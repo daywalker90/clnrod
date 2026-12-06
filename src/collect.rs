@@ -502,7 +502,7 @@ fn check_feature(hex: &str, check_bits: Vec<u16>) -> Result<bool, Error> {
                 result = result || b;
             }
             None => {
-                return Ok(false);
+                continue;
             }
         }
     }
@@ -616,5 +616,13 @@ mod tests {
         ] {
             assert!(rule_uses_gossip(&format!("{var} >= 1")));
         }
+    }
+
+    #[test]
+    fn test_check_feature_preserves_prior_match_when_later_bit_out_of_bounds() {
+        // 0x04 -> binary 0100 (bit 2 is set, bit 100 is out of bounds).
+        assert!(check_feature("04", vec![2, 100]).unwrap());
+        assert!(check_feature("04", vec![100, 2]).unwrap());
+        assert!(!check_feature("04", vec![1, 100]).unwrap());
     }
 }
