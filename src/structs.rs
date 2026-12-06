@@ -47,8 +47,17 @@ impl PluginState {
 #[derive(Clone, Debug)]
 pub struct AbuseEntry {
     pub tries: u32,
-    pub last_try: u64,
-    pub last_notified: u64,
+    pub last_try: Instant,
+    pub last_notified: Option<Instant>,
+}
+
+impl AbuseEntry {
+    pub fn last_activity(&self) -> Instant {
+        match self.last_notified {
+            Some(notified) => self.last_try.max(notified),
+            None => self.last_try,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -129,7 +138,7 @@ impl Config {
 #[derive(Clone, Debug)]
 pub struct PeerDataCache {
     pub peer_data: PeerData,
-    pub age: u64,
+    pub age: Instant,
 }
 
 impl Display for PeerDataCache {

@@ -3,7 +3,7 @@ use std::str::FromStr;
 use std::{
     collections::HashMap,
     sync::Arc,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 
 use cln_rpc::primitives::PublicKey;
@@ -16,25 +16,26 @@ pub const ABUSE_THRESHOLD: u32 = 3;
 // peer look like it has no announcement/channels. Keep the throttle window
 // short so a false positive can only lock a peer out briefly, while a heavy
 // spammer that keeps retrying is still blocked.
-pub const ABUSE_WINDOW_SECS: u64 = 2 * 60 * 60;
+pub const ABUSE_WINDOW: Duration = Duration::from_secs(2 * 60 * 60);
 // Notifications (emails) about an abuser are sent at most once per interval,
 // no matter how often they retry. Entries are kept this long so the cooldown
 // survives across throttle windows.
-pub const ABUSE_NOTIFY_INTERVAL_SECS: u64 = 24 * 60 * 60;
+pub const ABUSE_NOTIFY_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 pub const MAX_ABUSE_ENTRIES: usize = 1_000;
 
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
+pub fn check_abuse(cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>, pubkey: PublicKey) -> bool {
+    check_abuse_at(cache, pubkey, Instant::now())
 }
 
-pub fn check_abuse(cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>, pubkey: PublicKey) -> bool {
+fn check_abuse_at(
+    cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>,
+    pubkey: PublicKey,
+    now: Instant,
+) -> bool {
     let cache = cache.lock();
     match cache.get(&pubkey) {
         Some(entry) => {
-            if now().saturating_sub(entry.last_try) > ABUSE_WINDOW_SECS {
+            if now.saturating_duration_since(entry.last_try) > ABUSE_WINDOW {
                 false
             } else {
                 entry.tries >= ABUSE_THRESHOLD
@@ -45,18 +46,25 @@ pub fn check_abuse(cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>, pubkey: P
 }
 
 pub fn record_abuse(cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>, pubkey: PublicKey) {
+    record_abuse_at(cache, pubkey, Instant::now());
+}
+
+fn record_abuse_at(
+    cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>,
+    pubkey: PublicKey,
+    now: Instant,
+) {
     let mut cache = cache.lock();
-    let unix_now_s = now();
     match cache.get_mut(&pubkey) {
         Some(entry) => {
-            if unix_now_s.saturating_sub(entry.last_try) > ABUSE_WINDOW_SECS {
+            if now.saturating_duration_since(entry.last_try) > ABUSE_WINDOW {
                 // New throttle window: start counting again, keep the
                 // notification cooldown from the previous window.
                 entry.tries = 1;
-                entry.last_try = unix_now_s;
+                entry.last_try = now;
             } else {
                 entry.tries = entry.tries.saturating_add(1);
-                entry.last_try = unix_now_s;
+                entry.last_try = now;
             }
         }
         None => {
@@ -64,8 +72,8 @@ pub fn record_abuse(cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>, pubkey: 
                 pubkey,
                 AbuseEntry {
                     tries: 1,
-                    last_try: unix_now_s,
-                    last_notified: 0,
+                    last_try: now,
+                    last_notified: None,
                 },
             );
         }
@@ -77,7 +85,7 @@ fn evict_oldest(cache: &mut HashMap<PublicKey, AbuseEntry>) {
     if cache.len() > MAX_ABUSE_ENTRIES {
         if let Some(oldest_key) = cache
             .iter()
-            .min_by_key(|(_, v)| v.last_try.max(v.last_notified))
+            .min_by_key(|(_, v)| v.last_activity())
             .map(|(k, _)| *k)
         {
             cache.remove(&oldest_key);
@@ -91,7 +99,7 @@ pub fn clear_abuse(cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>, pubkey: P
 
 #[allow(clippy::doc_markdown)]
 /// Whether a notification (email) may be sent about this peer. Every peer,
-/// abuser or not, is notified at most once per ABUSE_NOTIFY_INTERVAL_SECS.
+/// abuser or not, is notified at most once per ABUSE_NOTIFY_INTERVAL.
 /// Unknown peers are added to the cache so the cooldown also applies to
 /// rejections that never went through the gossip-based abuse detection, for
 /// example when no custom rule is configured.
@@ -99,11 +107,22 @@ pub fn should_notify(
     cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>,
     pubkey: PublicKey,
 ) -> bool {
+    should_notify_at(cache, pubkey, Instant::now())
+}
+
+fn should_notify_at(
+    cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>,
+    pubkey: PublicKey,
+    now: Instant,
+) -> bool {
     let mut cache = cache.lock();
-    let unix_now_s = now();
     if let Some(entry) = cache.get_mut(&pubkey) {
-        if unix_now_s.saturating_sub(entry.last_notified) >= ABUSE_NOTIFY_INTERVAL_SECS {
-            entry.last_notified = unix_now_s;
+        let can_notify = match entry.last_notified {
+            Some(last) => now.saturating_duration_since(last) >= ABUSE_NOTIFY_INTERVAL,
+            None => true,
+        };
+        if can_notify {
+            entry.last_notified = Some(now);
             true
         } else {
             false
@@ -113,8 +132,8 @@ pub fn should_notify(
             pubkey,
             AbuseEntry {
                 tries: 0,
-                last_try: unix_now_s,
-                last_notified: unix_now_s,
+                last_try: now,
+                last_notified: Some(now),
             },
         );
         evict_oldest(&mut cache);
@@ -123,11 +142,12 @@ pub fn should_notify(
 }
 
 pub fn evict_abuse(cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>) {
+    evict_abuse_at(cache, Instant::now());
+}
+
+fn evict_abuse_at(cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>, now: Instant) {
     let mut cache = cache.lock();
-    let unix_now_s = now();
-    cache.retain(|_, v| {
-        unix_now_s.saturating_sub(v.last_try.max(v.last_notified)) <= ABUSE_NOTIFY_INTERVAL_SECS
-    });
+    cache.retain(|_, v| now.saturating_duration_since(v.last_activity()) <= ABUSE_NOTIFY_INTERVAL);
     while cache.len() > MAX_ABUSE_ENTRIES {
         evict_oldest(&mut cache);
     }
@@ -151,32 +171,31 @@ mod tests {
     fn test_throttle_after_three() {
         let cache = test_cache();
         let pk = test_pubkey();
-        assert!(!check_abuse(&cache, pk));
-        record_abuse(&cache, pk);
-        record_abuse(&cache, pk);
-        assert!(!check_abuse(&cache, pk));
-        record_abuse(&cache, pk);
-        assert!(check_abuse(&cache, pk));
+        let t0 = Instant::now();
+        assert!(!check_abuse_at(&cache, pk, t0));
+        record_abuse_at(&cache, pk, t0);
+        record_abuse_at(&cache, pk, t0);
+        assert!(!check_abuse_at(&cache, pk, t0));
+        record_abuse_at(&cache, pk, t0);
+        assert!(check_abuse_at(&cache, pk, t0));
     }
 
     #[test]
     fn test_throttle_window_expiry_resets_tries() {
         let cache = test_cache();
         let pk = test_pubkey();
+        let t0 = Instant::now();
         for _ in 0..3 {
-            record_abuse(&cache, pk);
+            record_abuse_at(&cache, pk, t0);
         }
-        assert!(check_abuse(&cache, pk));
+        assert!(check_abuse_at(&cache, pk, t0));
 
         // Simulate the throttle window expiring.
-        {
-            let mut c = cache.lock();
-            c.get_mut(&pk).unwrap().last_try = now() - ABUSE_WINDOW_SECS - 1;
-        }
-        assert!(!check_abuse(&cache, pk));
+        let t1 = t0 + ABUSE_WINDOW + Duration::from_secs(1);
+        assert!(!check_abuse_at(&cache, pk, t1));
 
         // The next record starts a fresh window with a single try.
-        record_abuse(&cache, pk);
+        record_abuse_at(&cache, pk, t1);
         let c = cache.lock();
         assert_eq!(c.get(&pk).unwrap().tries, 1);
     }
@@ -185,86 +204,86 @@ mod tests {
     fn test_notify_cooldown_24h() {
         let cache = test_cache();
         let pk = test_pubkey();
+        let t0 = Instant::now();
         // A peer that is not a known abuser is still throttled: the first
         // notification is allowed, further ones within the interval are not.
-        assert!(should_notify(&cache, pk));
-        assert!(!should_notify(&cache, pk));
+        assert!(should_notify_at(&cache, pk, t0));
+        assert!(!should_notify_at(&cache, pk, t0));
 
         // Simulate 24h passing.
-        {
-            let mut c = cache.lock();
-            c.get_mut(&pk).unwrap().last_notified = now() - ABUSE_NOTIFY_INTERVAL_SECS - 1;
-        }
-        assert!(should_notify(&cache, pk));
+        let t1 = t0 + ABUSE_NOTIFY_INTERVAL + Duration::from_secs(1);
+        assert!(should_notify_at(&cache, pk, t1));
     }
 
     #[test]
     fn test_notify_cooldown_survives_window_reset() {
         let cache = test_cache();
         let pk = test_pubkey();
-        record_abuse(&cache, pk);
-        assert!(should_notify(&cache, pk));
-        assert!(!should_notify(&cache, pk));
+        let t0 = Instant::now();
+        record_abuse_at(&cache, pk, t0);
+        assert!(should_notify_at(&cache, pk, t0));
+        assert!(!should_notify_at(&cache, pk, t0));
 
         // The throttle window expires and a new burst starts, but the
         // 24h notification cooldown is kept.
-        {
-            let mut c = cache.lock();
-            c.get_mut(&pk).unwrap().last_try = now() - ABUSE_WINDOW_SECS - 1;
-        }
-        record_abuse(&cache, pk);
-        assert!(!should_notify(&cache, pk));
+        let t1 = t0 + ABUSE_WINDOW + Duration::from_secs(1);
+        record_abuse_at(&cache, pk, t1);
+        assert!(!should_notify_at(&cache, pk, t1));
     }
 
     #[test]
     fn test_notify_only_entry_does_not_abuse() {
         let cache = test_cache();
         let pk = test_pubkey();
+        let t0 = Instant::now();
         // Being notified once must not count as an abuse attempt.
-        assert!(should_notify(&cache, pk));
-        assert!(!check_abuse(&cache, pk));
+        assert!(should_notify_at(&cache, pk, t0));
+        assert!(!check_abuse_at(&cache, pk, t0));
         // Abuse tracking can still build up afterwards.
         for _ in 0..3 {
-            record_abuse(&cache, pk);
+            record_abuse_at(&cache, pk, t0);
         }
-        assert!(check_abuse(&cache, pk));
+        assert!(check_abuse_at(&cache, pk, t0));
     }
 
     #[test]
     fn test_clear_abuse_resets_notify() {
         let cache = test_cache();
         let pk = test_pubkey();
-        record_abuse(&cache, pk);
-        assert!(should_notify(&cache, pk));
-        assert!(!should_notify(&cache, pk));
+        let t0 = Instant::now();
+        record_abuse_at(&cache, pk, t0);
+        assert!(should_notify_at(&cache, pk, t0));
+        assert!(!should_notify_at(&cache, pk, t0));
         clear_abuse(&cache, pk);
-        assert!(should_notify(&cache, pk));
+        assert!(should_notify_at(&cache, pk, t0));
     }
 
     #[test]
     fn test_future_timestamps_do_not_underflow() {
         let cache = test_cache();
         let pk = test_pubkey();
-        let future = now() + 3600;
+        let t0 = Instant::now();
+        let future = t0 + Duration::from_secs(3600);
         cache.lock().insert(
             pk,
             AbuseEntry {
                 tries: ABUSE_THRESHOLD,
                 last_try: future,
-                last_notified: future,
+                last_notified: Some(future),
             },
         );
-        assert!(check_abuse(&cache, pk));
-        assert!(!should_notify(&cache, pk));
-        record_abuse(&cache, pk);
+        assert!(check_abuse_at(&cache, pk, t0));
+        assert!(!should_notify_at(&cache, pk, t0));
+        record_abuse_at(&cache, pk, t0);
         assert_eq!(cache.lock().get(&pk).unwrap().tries, ABUSE_THRESHOLD + 1);
-        evict_abuse(&cache);
+        evict_abuse_at(&cache, t0);
         assert!(cache.lock().contains_key(&pk));
     }
 
     #[test]
     fn test_evict_oldest_uses_max_of_last_try_and_last_notified() {
         let mut cache = HashMap::new();
+        let base = Instant::now();
         let mut pks = Vec::with_capacity(MAX_ABUSE_ENTRIES + 1);
         let mut counter: u64 = 1;
         while pks.len() <= MAX_ABUSE_ENTRIES {
@@ -283,8 +302,8 @@ mod tests {
             recent_notified,
             AbuseEntry {
                 tries: 0,
-                last_try: 100,
-                last_notified: 10_000,
+                last_try: base + Duration::from_secs(100),
+                last_notified: Some(base + Duration::from_secs(10_000)),
             },
         );
         // Entry with newer last_try than recent_notified, but never notified, is actually older overall.
@@ -293,8 +312,8 @@ mod tests {
             oldest_overall,
             AbuseEntry {
                 tries: 1,
-                last_try: 200,
-                last_notified: 0,
+                last_try: base + Duration::from_secs(200),
+                last_notified: None,
             },
         );
         for (i, &pk) in pks.iter().enumerate().skip(2) {
@@ -302,8 +321,8 @@ mod tests {
                 pk,
                 AbuseEntry {
                     tries: 1,
-                    last_try: 5_000 + i as u64,
-                    last_notified: 0,
+                    last_try: base + Duration::from_secs(5_000 + i as u64),
+                    last_notified: None,
                 },
             );
         }

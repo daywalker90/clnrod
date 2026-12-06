@@ -1,8 +1,4 @@
-use std::{
-    collections::HashMap,
-    path::Path,
-    time::{Instant, SystemTime, UNIX_EPOCH},
-};
+use std::{collections::HashMap, path::Path, time::Instant};
 
 use cln_plugin::Plugin;
 use cln_rpc::{ClnRpc, model::requests::ListnodesRequest};
@@ -36,11 +32,7 @@ pub async fn refresh_alias_cache(plugin: Plugin<PluginState>) -> Result<(), anyh
 pub fn evict_cache(plugin: &Plugin<PluginState>) {
     {
         let mut caches = plugin.state().peerdata_cache.lock();
-        let now_unix = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        caches.retain(|_, v| now_unix.saturating_sub(v.age) <= CACHE_TTL);
+        caches.retain(|_, v| v.age.elapsed() <= CACHE_TTL);
     }
 
     evict_abuse(&plugin.state().abuse_cache);
