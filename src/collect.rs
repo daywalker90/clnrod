@@ -75,7 +75,7 @@ async fn get_oneml_data(
     if response.status_code == 200 {
         let json: Value = response.json()?;
         log::debug!("oneml response: {json:#?}");
-        if let Some(noderank) = json.get("noderank") {
+        if let Some(noderank) = json.get("noderank").filter(|v| !v.is_null()) {
             let one_ml_ranks: OneMl = serde_json::from_value(noderank.clone())?;
             Ok(one_ml_ranks)
         } else {
@@ -87,6 +87,15 @@ async fn get_oneml_data(
                 availability: None,
             })
         }
+    } else if response.status_code == 404 {
+        log::debug!("oneml_data: node not found (404)");
+        Ok(OneMl {
+            capacity: None,
+            channelcount: None,
+            age: None,
+            growth: None,
+            availability: None,
+        })
     } else {
         log::debug!(
             "oneml_data: bad API response, status:{}",

@@ -193,48 +193,60 @@ impl Display for PeerDataCache {
         }
 
         if let Some(amboss_data) = &self.peer_data.amboss_data {
-            if let Some(amboss_metrics) = &amboss_data.get_node.graph_info.metrics {
-                write!(
-                    result,
-                    "\namboss_capacity_rank: {}",
-                    amboss_metrics.capacity_rank
-                )?;
-                write!(
-                    result,
-                    "\namboss_channels_rank: {}",
-                    amboss_metrics.channels_rank
-                )?;
+            if let Some(get_node) = &amboss_data.get_node {
+                if let Some(amboss_metrics) = get_node
+                    .graph_info
+                    .as_ref()
+                    .and_then(|g| g.metrics.as_ref())
+                {
+                    write!(
+                        result,
+                        "\namboss_capacity_rank: {}",
+                        amboss_metrics.capacity_rank
+                    )?;
+                    write!(
+                        result,
+                        "\namboss_channels_rank: {}",
+                        amboss_metrics.channels_rank
+                    )?;
+                } else {
+                    result.push_str("\namboss_capacity_rank: None\namboss_channels_rank: None");
+                }
+                if let Some(amboss_socials) =
+                    get_node.socials.as_ref().and_then(|s| s.info.as_ref())
+                {
+                    if let Some(c) = &amboss_socials.email {
+                        write!(result, "\namboss_has_email: {c}")?;
+                    }
+                    if let Some(c) = &amboss_socials.linkedin {
+                        write!(result, "\namboss_has_linkedin: {c}")?;
+                    }
+                    if let Some(c) = &amboss_socials.nostr {
+                        write!(result, "\namboss_has_nostr: {c}")?;
+                    }
+                    if let Some(c) = &amboss_socials.telegram {
+                        write!(result, "\namboss_has_telegram: {c}")?;
+                    }
+                    if let Some(c) = &amboss_socials.twitter {
+                        write!(result, "\namboss_has_twitter: {c}")?;
+                    }
+                    if let Some(c) = &amboss_socials.website {
+                        write!(result, "\namboss_has_website: {c}")?;
+                    }
+                } else {
+                    result.push_str("\nNo socials found on amboss.");
+                }
+                if let Some(amboss_ll) = get_node
+                    .socials
+                    .as_ref()
+                    .and_then(|s| s.lightning_labs.as_ref())
+                    .and_then(|l| l.terminal_web.as_ref())
+                {
+                    write!(result, "\namboss_terminal_web_rank: {}", amboss_ll.position)?;
+                } else {
+                    result.push_str("\nNo Terminal Web data found on amboss.");
+                }
             } else {
-                result.push_str("\namboss_capacity_rank: None\namboss_channels_rank: None");
-            }
-            if let Some(amboss_socials) = &amboss_data.get_node.socials.info {
-                if let Some(c) = &amboss_socials.email {
-                    write!(result, "\namboss_has_email: {c}")?;
-                }
-                if let Some(c) = &amboss_socials.linkedin {
-                    write!(result, "\namboss_has_linkedin: {c}")?;
-                }
-                if let Some(c) = &amboss_socials.nostr {
-                    write!(result, "\namboss_has_nostr: {c}")?;
-                }
-                if let Some(c) = &amboss_socials.telegram {
-                    write!(result, "\namboss_has_telegram: {c}")?;
-                }
-                if let Some(c) = &amboss_socials.twitter {
-                    write!(result, "\namboss_has_twitter: {c}")?;
-                }
-                if let Some(c) = &amboss_socials.website {
-                    write!(result, "\namboss_has_website: {c}")?;
-                }
-            } else {
-                result.push_str("\nNo socials found on amboss.");
-            }
-            if let Some(amboss_ll) = &amboss_data.get_node.socials.lightning_labs.terminal_web {
-                write!(result, "\namboss_terminal_web_rank: {}", amboss_ll.position)?;
-            } else {
-                result.push_str("\nNo Terminal Web data found on amboss.");
-            }
-            if !result.contains("amboss_") {
                 result.push_str("\nAmboss does not have any data for this node!");
             }
         }
@@ -291,13 +303,13 @@ pub struct AmbossResponse {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AmbossNodeData {
     #[serde(rename = "getNode")]
-    pub get_node: AmbossData,
+    pub get_node: Option<AmbossData>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AmbossData {
-    pub graph_info: AmbossGraphInfo,
-    pub socials: AmbossSocials,
+    pub graph_info: Option<AmbossGraphInfo>,
+    pub socials: Option<AmbossSocials>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -314,7 +326,7 @@ pub struct AmbossGraphInfoMetrics {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AmbossSocials {
     pub info: Option<AmbossSocialsInfo>,
-    pub lightning_labs: AmbossLightningLabs,
+    pub lightning_labs: Option<AmbossLightningLabs>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
