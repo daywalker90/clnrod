@@ -40,22 +40,16 @@ pub const MAX_CACHE_ENTRIES: usize = 1_000;
 async fn get_oneml_data(
     pubkey: PublicKey,
     network: String,
-    oneml_lock: Arc<tokio::sync::Mutex<u128>>,
+    oneml_lock: Arc<tokio::sync::Mutex<Option<Instant>>>,
     proxy: Option<Proxy>,
 ) -> Result<OneMl, Error> {
     let mut last_api_call = oneml_lock.lock().await;
     log::debug!("oneml_data: start");
 
-    let mut unix_now_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_millis();
-    while (unix_now_ms - *last_api_call) <= 1000 {
-        time::sleep(Duration::from_millis(100)).await;
-        unix_now_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis();
+    if let Some(last) = *last_api_call {
+        if let Some(remaining) = Duration::from_millis(1000).checked_sub(last.elapsed()) {
+            time::sleep(remaining).await;
+        }
     }
 
     let oneml_network_url = match network {
@@ -75,10 +69,7 @@ async fn get_oneml_data(
 
     let response = request.send_async().await?;
 
-    *last_api_call = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_millis();
+    *last_api_call = Some(Instant::now());
     log::debug!("oneml_data: done");
 
     if response.status_code == 200 {
@@ -111,7 +102,7 @@ async fn get_oneml_data(
 async fn get_amboss_data(
     pubkey: PublicKey,
     network: String,
-    amboss_lock: Arc<tokio::sync::Mutex<u128>>,
+    amboss_lock: Arc<tokio::sync::Mutex<Option<Instant>>>,
     proxy: Option<Proxy>,
 ) -> Result<AmbossResponse, Error> {
     let mut last_api_call = amboss_lock.lock().await;
@@ -144,17 +135,11 @@ async fn get_amboss_data(
       }
       ";
 
-    let mut unix_now_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_millis();
     // cost ist 673 with recovery of 500 -> roughly 1400ms
-    while (unix_now_ms - *last_api_call) <= 1400 {
-        time::sleep(Duration::from_millis(100)).await;
-        unix_now_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis();
+    if let Some(last) = *last_api_call {
+        if let Some(remaining) = Duration::from_millis(1400).checked_sub(last.elapsed()) {
+            time::sleep(remaining).await;
+        }
     }
 
     let response = match network {
@@ -171,10 +156,7 @@ async fn get_amboss_data(
         _ => return Err(anyhow!("network not supported for Amboss: {network}")),
     };
 
-    *last_api_call = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_millis();
+    *last_api_call = Some(Instant::now());
     log::debug!("amboss_data: done");
 
     if response.status_code == 200 {
@@ -308,10 +290,6 @@ pub async fn collect_data(
     from_testrule: bool,
 ) -> Result<PeerData, Error> {
     log::debug!("collect_data: start");
-    let unix_now_s = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
 
     let rpc_path =
         Path::new(&plugin.configuration().lightning_dir).join(plugin.configuration().rpc_file);
@@ -349,8 +327,13 @@ pub async fn collect_data(
     let mut cache_hit = false;
 
     if !from_testrule {
-        if let Some(cache) = plugin.state().peerdata_cache.lock().get(&pubkey) {
-            if unix_now_s - cache.age <= CACHE_TTL {
+        let cache_guard = plugin.state().peerdata_cache.lock();
+        let unix_now_s = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        if let Some(cache) = cache_guard.get(&pubkey) {
+            if unix_now_s.saturating_sub(cache.age) <= CACHE_TTL {
                 log::debug!("collect_data: cache hit");
                 cache_hit = true;
                 peer_data.ping = cache.peer_data.ping;
@@ -465,6 +448,10 @@ pub async fn collect_data(
 
     if !from_testrule {
         let mut cache = plugin.state().peerdata_cache.lock();
+        let unix_now_s = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
         cache.insert(
             pubkey,
             PeerDataCache {

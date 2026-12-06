@@ -26,7 +26,7 @@ pub const MAX_ABUSE_ENTRIES: usize = 1_000;
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .unwrap()
+        .unwrap_or_default()
         .as_secs()
 }
 
@@ -34,7 +34,7 @@ pub fn check_abuse(cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>, pubkey: P
     let cache = cache.lock();
     match cache.get(&pubkey) {
         Some(entry) => {
-            if now() - entry.last_try > ABUSE_WINDOW_SECS {
+            if now().saturating_sub(entry.last_try) > ABUSE_WINDOW_SECS {
                 false
             } else {
                 entry.tries >= ABUSE_THRESHOLD
@@ -49,7 +49,7 @@ pub fn record_abuse(cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>, pubkey: 
     let unix_now_s = now();
     match cache.get_mut(&pubkey) {
         Some(entry) => {
-            if unix_now_s - entry.last_try > ABUSE_WINDOW_SECS {
+            if unix_now_s.saturating_sub(entry.last_try) > ABUSE_WINDOW_SECS {
                 // New throttle window: start counting again, keep the
                 // notification cooldown from the previous window.
                 entry.tries = 1;
@@ -102,7 +102,7 @@ pub fn should_notify(
     let mut cache = cache.lock();
     let unix_now_s = now();
     if let Some(entry) = cache.get_mut(&pubkey) {
-        if unix_now_s - entry.last_notified >= ABUSE_NOTIFY_INTERVAL_SECS {
+        if unix_now_s.saturating_sub(entry.last_notified) >= ABUSE_NOTIFY_INTERVAL_SECS {
             entry.last_notified = unix_now_s;
             true
         } else {
@@ -123,9 +123,11 @@ pub fn should_notify(
 }
 
 pub fn evict_abuse(cache: &Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>) {
-    let unix_now_s = now();
     let mut cache = cache.lock();
-    cache.retain(|_, v| unix_now_s - v.last_try.max(v.last_notified) <= ABUSE_NOTIFY_INTERVAL_SECS);
+    let unix_now_s = now();
+    cache.retain(|_, v| {
+        unix_now_s.saturating_sub(v.last_try.max(v.last_notified)) <= ABUSE_NOTIFY_INTERVAL_SECS
+    });
     if cache.len() > MAX_ABUSE_ENTRIES {
         let overflow = cache.len() - MAX_ABUSE_ENTRIES;
         for _ in 0..overflow {
@@ -248,5 +250,26 @@ mod tests {
         assert!(!should_notify(&cache, pk));
         clear_abuse(&cache, pk);
         assert!(should_notify(&cache, pk));
+    }
+
+    #[test]
+    fn test_future_timestamps_do_not_underflow() {
+        let cache = test_cache();
+        let pk = test_pubkey();
+        let future = now() + 3600;
+        cache.lock().insert(
+            pk,
+            AbuseEntry {
+                tries: ABUSE_THRESHOLD,
+                last_try: future,
+                last_notified: future,
+            },
+        );
+        assert!(check_abuse(&cache, pk));
+        assert!(!should_notify(&cache, pk));
+        record_abuse(&cache, pk);
+        assert_eq!(cache.lock().get(&pk).unwrap().tries, ABUSE_THRESHOLD + 1);
+        evict_abuse(&cache);
+        assert!(cache.lock().contains_key(&pk));
     }
 }

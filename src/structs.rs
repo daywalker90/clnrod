@@ -3,6 +3,7 @@ use std::{
     fmt::{self, Display, Formatter, Write as _},
     str::FromStr,
     sync::Arc,
+    time::Instant,
 };
 
 use anyhow::{Error, anyhow};
@@ -20,8 +21,8 @@ pub struct PluginState {
     pub config: Arc<Mutex<Config>>,
     pub pubkey_list: Arc<Mutex<HashSet<PublicKey>>>,
     pub zero_conf_list: Arc<Mutex<HashSet<PublicKey>>>,
-    pub amboss_lock: Arc<tokio::sync::Mutex<u128>>,
-    pub oneml_lock: Arc<tokio::sync::Mutex<u128>>,
+    pub amboss_lock: Arc<tokio::sync::Mutex<Option<Instant>>>,
+    pub oneml_lock: Arc<tokio::sync::Mutex<Option<Instant>>>,
     pub peerdata_cache: Arc<Mutex<HashMap<PublicKey, PeerDataCache>>>,
     pub alias_cache: Arc<Mutex<HashMap<PublicKey, String>>>,
     pub abuse_cache: Arc<Mutex<HashMap<PublicKey, AbuseEntry>>>,
@@ -32,8 +33,8 @@ impl PluginState {
             config: Arc::new(Mutex::new(Config::new())),
             pubkey_list: Arc::new(Mutex::new(HashSet::new())),
             zero_conf_list: Arc::new(Mutex::new(HashSet::new())),
-            amboss_lock: Arc::new(tokio::sync::Mutex::new(0)),
-            oneml_lock: Arc::new(tokio::sync::Mutex::new(0)),
+            amboss_lock: Arc::new(tokio::sync::Mutex::new(None)),
+            oneml_lock: Arc::new(tokio::sync::Mutex::new(None)),
             peerdata_cache: Arc::new(Mutex::new(HashMap::new())),
             alias_cache: Arc::new(Mutex::new(HashMap::new())),
             abuse_cache: Arc::new(Mutex::new(HashMap::new())),
