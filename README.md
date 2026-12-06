@@ -70,6 +70,7 @@ New rpc methods with this plugin:
     * empty lines and lines starting with ``#`` or ``//`` are ignored in all list files
 * **clnrod-testrule** *pubkey* *public* *their_funding_sat* *rule*
     * test your custom *rule* with a fake channel opening by a peer with *pubkey*, using the *public* and *their_funding_sat* values you provide
+    * sends a test email if you configure email notifications
     * example: ``lightning-cli clnrod-testrule -k pubkey=02eadbd9e7557375161df8b646776a547c5cbc2e95b3071ec81553f8ec2cea3b8c public=true their_funding_sat=1000000 rule='amboss_terminal_web_rank < 1000'`` 
 * **clnrod-testmail**
     * send a test mail to check your email config
@@ -91,7 +92,7 @@ Setting the blockmode to deny means:
 3. if the custom rule returns ``true`` the channel will be accepted, otherwise (``false``) it will be rejected
 
 ## Zeroconf channels
-If a channel tries to open a zeroconf channel (bit 50: `option_zeroconf`) it must be in the `zeroconflist.txt` file to be allowed to do so. All other restrictions from your block mode still apply!
+If a channel tries to open a zeroconf channel (bit 50: `option_zeroconf`) it must be in the `zeroconflist.txt` file to be allowed to do so. All other restrictions from your block mode still apply! Zeroconf (`mindepth=0`) applies only to v1 channel opens (`openchannel`). It does not apply to v2 dual-funded opens (`openchannel2`).
 
 ## Logs/E-mails
 Email configuration is optional and everything gets logged regardless.
@@ -100,7 +101,7 @@ Email configuration is optional and everything gets logged regardless.
 * Set ``clnrod-notify-verbosity`` to control which categories produce emails.
 
 ## Abuse protection
-Peers that are not in your gossip graph (no node announcement and no channels) and get rejected are remembered. After 3 rejected attempts within 2 hours they are rejected instantly for up to 2 hours, without expensive lookups. This also applies to custom rules that do not use ``cln_`` variables. Peers on the allow/zeroconf lists are exempt, and a peer that is eventually accepted is forgotten again. The remember list is capped at 1000 entries and entries are dropped after 24 hours.
+`clnrod` remembers rejected peers that are not in your gossip graph (no node announcement or no channels). After 3 rejected attempts within 2 hours they are rejected instantly for up to 2 hours, without expensive lookups. This also applies to custom rules that do not use ``cln_`` variables. Peers on the allow/zeroconf lists are exempt, and a peer that is eventually accepted is forgotten again. The remember list is capped at 1000 entries and entries are dropped after 24 hours.
 
 ## Custom rule
 The custom rule can make use of the following symbols:
@@ -116,7 +117,7 @@ The custom rule can make use of the following symbols:
 * a boolean value is either ``true``, ``false``, ``1`` or ``0``
 
 ### Variables
-Variables starting with ``cln_`` query your own gossip, ``amboss_`` the [Amboss](https://amboss.space) API and ``oneml_`` the [1ML](https://1ml.com/) API. Exceptions: ``cln_multi_channel_count`` reads your own channel list, and ``their_funding_sat``, ``public`` and ``ping`` come from the channel open attempt or a ping to the peer. There is an one hour cache for collecting data (capped at 1000 entries) that will be reset if you change the ``clnrod-customrule`` option.
+Variables starting with ``cln_`` query your own gossip, ``amboss_`` the [Amboss](https://amboss.space) API and ``oneml_`` the [1ML](https://1ml.com/) API. Exceptions: ``cln_multi_channel_count`` reads your own channel list, and ``their_funding_sat``, ``public`` and ``ping`` come from the channel open attempt or a ping to the peer. `clnrod` caches collected data for 1 hour (up to 1000 entries). Changing `clnrod-customrule` resets this cache.
 * ``their_funding_sat``: how much sats they are willing to open with on their side
 * ``public``: if the peer intends to open the channel as public this will be ``true`` otherwise ``false``
 * ``ping`` ( :warning: DO NOT USE ON CLN 25.05 OR OLDER: your CLN ping command might get stuck and require a node restart!): time it takes in ms to send a ``clnrod-pinglength`` (Default: 256) bytes packet to the opener and back. Defaults to the median of 3 pings. Timeouts and errors will log but not flat out reject the channel, instead the timeout value of 5000 will be used. It is recommended to have email notifications on or watch the logs for ping timeouts (``Clnrod ping TIMEOUT``)
@@ -144,7 +145,7 @@ Variables starting with ``cln_`` query your own gossip, ``amboss_`` the [Amboss]
 Example: ``their_funding_sat >= 1000000 && their_funding_sat <= 50000000 && cln_multi_channel_count<=1 && (amboss_has_email==true || amboss_has_nostr==true)`` will accept channels that are between 1000000 and 50000000 sats in size and if there isn't an active/opening channel to this peer already and the peer has either an email or nostr info on amboss
 
 # How to set options
-``clnrod`` is a dynamic plugin with dynamic options, so you can start it after CLN is already running and modify it's options after the plugin is started. You have two different methods of setting the options:
+`clnrod` is a dynamic plugin with dynamic options. You can start it while CLN is running and change its options while it runs. You have two different methods of setting the options:
 
 1. When starting the plugin dynamically.
 
@@ -158,19 +159,20 @@ You can mix two methods and if you set the same option with different methods, i
 
 # Options
 ### general
-* ``clnrod-denymessage``: The custom message we will send to a rejected peer, defaults to `CLNROD: Channel rejected by channel acceptor, sorry!`
+* ``clnrod-denymessage``: Message that `clnrod` sends to a rejected peer. This value cannot be empty. Defaults to `CLNROD: Channel rejected by channel acceptor, sorry!`.
 * ``clnrod-leakreason``: Boolean option to leak the reason why a channel was rejected, defaults to `false`
 * ``clnrod-blockmode``: Set the preferred block mode to *allow* or *deny*, defaults to *deny* (with no config clnrod accepts all channels, see Documentation)
-* ``clnrod-customrule``: Set the custom rule for accepting channels, see Documentation, defaults to none
-* ``clnrod-pinglength``: Set the length of the ping message for the custom rule check. Defaults to `256` bytes
+* ``clnrod-customrule``: Custom rule to accept channels (see Documentation). Defaults to none. Set to `""` with `setconfig` to clear it.
+* ``clnrod-pinglength``: Set the ping message length in bytes for custom rules (`1` to `65531`). Defaults to `256` bytes.
 ### email
+Email delivery requires STARTTLS (for example, port 587). `clnrod` does not support implicit TLS (such as port 465).
 * ``clnrod-smtp-username``: smtp username for email notifications
 * ``clnrod-smtp-password``: smtp password for email notifications
 * ``clnrod-smtp-server``: smtp server for email notifications
 * ``clnrod-smtp-port``: smtp server port for email notifications
 * ``clnrod-email-from``: email "from" field for email notifications
 * ``clnrod-email-to``: email to send to for email notifications
-* ``clnrod-notify-verbosity``: set verbosity level of emails to one of (defaults to `ALL`)
-    * ``ERROR``: only errors during channel negotiation
-    * ``ACCEPTED``: errors and accepted channels
-    * ``ALL``: errors, accepted and rejected channels
+* ``clnrod-notify-verbosity``: Set email verbosity (case-insensitive). Defaults to `all`. Use one of these values:
+    * ``error``: errors during channel negotiation only
+    * ``accepted``: errors and accepted channels
+    * ``all``: errors, accepted channels, and rejected channels
