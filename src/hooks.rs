@@ -13,7 +13,15 @@ use crate::{
     collect::collect_data,
     notify::notify,
     parser::{evaluate_rule, parse_rule},
-    structs::{BlockMode, ChannelFlags, ClnrodParser, Config, NotifyVerbosity, PluginState},
+    structs::{
+        BlockMode,
+        ChannelFlags,
+        ClnrodParser,
+        Config,
+        NotifyVerbosity,
+        PeerData,
+        PluginState,
+    },
 };
 
 pub async fn openchannel_hook(
@@ -109,7 +117,7 @@ async fn release_hook(
          is_zeroconf_allowed:{is_zeroconf_allowed}"
     );
 
-    let allowed_custom = if !list_matched && !config.custom_rule.is_empty() {
+    let (allowed_custom, collected_data) = if !list_matched && !config.custom_rule.is_empty() {
         if !is_zeroconf_allowed && check_abuse(&plugin.state().abuse_cache, pubkey) {
             log::info!(
                 "Clnrod channel rejected: {pubkey} throttled after {ABUSE_THRESHOLD} failed \
@@ -138,6 +146,7 @@ async fn release_hook(
                     "Clnrod channel rejected. COLLECT_DATA ERROR",
                     &e.to_string(),
                     Some(pubkey),
+                    None,
                     NotifyVerbosity::Error,
                     should_notify(&plugin.state().abuse_cache, pubkey),
                 )
@@ -153,7 +162,7 @@ async fn release_hook(
                 {
                     record_abuse(&plugin.state().abuse_cache, pubkey);
                 }
-                Some(o)
+                (Some(o), Some(data))
             }
             Err(e) => {
                 if data.peerinfo.channel_count == Some(0) {
@@ -164,6 +173,7 @@ async fn release_hook(
                     "Clnrod channel rejected. EVALUATE_RULE ERROR",
                     &e.to_string(),
                     Some(pubkey),
+                    Some(&data),
                     NotifyVerbosity::Error,
                     should_notify(&plugin.state().abuse_cache, pubkey),
                 )
@@ -172,7 +182,7 @@ async fn release_hook(
             }
         }
     } else {
-        None
+        (None, None)
     };
     log::debug!("release_hook: done, allowed_custom:{allowed_custom:?}");
     match config.block_mode {
@@ -182,6 +192,7 @@ async fn release_hook(
                     &plugin,
                     pubkey,
                     "On allowlist",
+                    None,
                     zeroconf_channel,
                     is_zeroconf_allowed,
                 )
@@ -192,6 +203,7 @@ async fn release_hook(
                         &plugin,
                         pubkey,
                         "Not on allowlist, but accepted by custom rule",
+                        collected_data.as_ref(),
                         zeroconf_channel,
                         is_zeroconf_allowed,
                     )
@@ -210,6 +222,7 @@ async fn release_hook(
                         Offending comparisons: `{reject_reason}`"
                         ),
                         Some(pubkey),
+                        collected_data.as_ref(),
                         NotifyVerbosity::All,
                         should_notify(&plugin.state().abuse_cache, pubkey),
                     )
@@ -222,6 +235,7 @@ async fn release_hook(
                     "Clnrod channel rejected.",
                     "Not on allowlist and no custom rule",
                     Some(pubkey),
+                    None,
                     NotifyVerbosity::All,
                     should_notify(&plugin.state().abuse_cache, pubkey),
                 )
@@ -236,6 +250,7 @@ async fn release_hook(
                     "Clnrod channel rejected.",
                     "On denylist",
                     Some(pubkey),
+                    None,
                     NotifyVerbosity::All,
                     should_notify(&plugin.state().abuse_cache, pubkey),
                 )
@@ -247,6 +262,7 @@ async fn release_hook(
                         &plugin,
                         pubkey,
                         "Not on denylist and accepted by custom rule",
+                        collected_data.as_ref(),
                         zeroconf_channel,
                         is_zeroconf_allowed,
                     )
@@ -265,6 +281,7 @@ async fn release_hook(
                         Offending comparisons: `{reject_reason}`"
                         ),
                         Some(pubkey),
+                        collected_data.as_ref(),
                         NotifyVerbosity::All,
                         should_notify(&plugin.state().abuse_cache, pubkey),
                     )
@@ -276,6 +293,7 @@ async fn release_hook(
                     &plugin,
                     pubkey,
                     "not on denylist and no custom rule",
+                    None,
                     zeroconf_channel,
                     is_zeroconf_allowed,
                 )
@@ -289,6 +307,7 @@ async fn finalize_accept(
     plugin: &Plugin<PluginState>,
     pubkey: PublicKey,
     reason: &str,
+    peer_data: Option<&PeerData>,
     zeroconf_channel: bool,
     is_zeroconf_allowed: bool,
 ) -> Result<bool, String> {
@@ -298,6 +317,7 @@ async fn finalize_accept(
             "Clnrod channel rejected.",
             "Requested zeroconf, but not on zeroconflist",
             Some(pubkey),
+            peer_data,
             NotifyVerbosity::All,
             should_notify(&plugin.state().abuse_cache, pubkey),
         )
@@ -309,6 +329,7 @@ async fn finalize_accept(
         "Clnrod channel accepted.",
         reason,
         Some(pubkey),
+        peer_data,
         NotifyVerbosity::Accepted,
         true,
     )

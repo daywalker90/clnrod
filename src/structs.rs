@@ -133,38 +133,43 @@ pub struct PeerDataCache {
 }
 
 impl Display for PeerDataCache {
+    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+        Display::fmt(&self.peer_data, f)
+    }
+}
+
+impl Display for PeerData {
     #[allow(clippy::too_many_lines)]
     fn fmt(&self, f: &mut Formatter) -> fmt::Result {
         let mut result = format!(
             "their_funding_sat: {}\npublic: {}",
-            self.peer_data.openinginfo.their_funding_sat,
-            self.peer_data.openinginfo.channel_flags.public
+            self.openinginfo.their_funding_sat, self.openinginfo.channel_flags.public
         );
-        if let Some(p) = self.peer_data.ping {
+        if let Some(p) = self.ping {
             write!(result, "\nping: {p}")?;
         }
-        if let Some(c) = self.peer_data.peerinfo.node_capacity_sat {
+        if let Some(c) = self.peerinfo.node_capacity_sat {
             write!(result, "\ncln_node_capacity_sat: {c}")?;
         }
-        if let Some(c) = self.peer_data.peerinfo.channel_count {
+        if let Some(c) = self.peerinfo.channel_count {
             write!(result, "\ncln_channel_count: {c}")?;
         }
         write!(
             result,
             "\ncln_multi_channel_count: {}",
-            self.peer_data.openinginfo.multi_channel_count
+            self.openinginfo.multi_channel_count
         )?;
-        if let Some(c) = self.peer_data.peerinfo.has_clearnet {
+        if let Some(c) = self.peerinfo.has_clearnet {
             write!(result, "\ncln_has_clearnet: {c}")?;
         }
-        if let Some(c) = self.peer_data.peerinfo.has_tor {
+        if let Some(c) = self.peerinfo.has_tor {
             write!(result, "\ncln_has_tor: {c}")?;
         }
-        if let Some(c) = self.peer_data.peerinfo.anchor_support {
+        if let Some(c) = self.peerinfo.anchor_support {
             write!(result, "\ncln_anchor_support: {c}")?;
         }
 
-        if let Some(oneml_data) = &self.peer_data.oneml_data {
+        if let Some(oneml_data) = &self.oneml_data {
             write!(
                 result,
                 "\noneml_capacity: {}",
@@ -192,7 +197,7 @@ impl Display for PeerDataCache {
             )?;
         }
 
-        if let Some(amboss_data) = &self.peer_data.amboss_data {
+        if let Some(amboss_data) = &self.amboss_data {
             if let Some(get_node) = &amboss_data.get_node {
                 if let Some(amboss_metrics) = get_node
                     .graph_info

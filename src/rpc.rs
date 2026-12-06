@@ -157,6 +157,7 @@ pub async fn clnrod_testrule(
                         Offending comparisons: {reject_reason}"
             ),
             Some(pubkey),
+            Some(&data),
             NotifyVerbosity::Error,
             true,
         )
@@ -175,6 +176,7 @@ pub async fn clnrod_testmail(
             &plugin,
             "Clnrod TEST EMAIL",
             "called clnrod-testmail",
+            None,
             None,
             NotifyVerbosity::Error,
             true,

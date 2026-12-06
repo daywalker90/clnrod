@@ -15,7 +15,7 @@ use lettre::{
     },
 };
 
-use crate::structs::{Config, NotifyVerbosity, PluginState};
+use crate::structs::{Config, NotifyVerbosity, PeerData, PluginState};
 
 async fn send_mail(config: &Config, subject: &str, body: &str, html: bool) -> Result<(), Error> {
     let header = if html {
@@ -64,6 +64,7 @@ pub async fn notify(
     subject: &str,
     body: &str,
     pubkey: Option<PublicKey>,
+    peer_data: Option<&PeerData>,
     verbosity: NotifyVerbosity,
     allow_mail: bool,
 ) {
@@ -79,11 +80,6 @@ pub async fn notify(
         "N/A".to_owned()
     };
     let config = plugin.state().config.lock().clone();
-    let cache = if let Some(pk) = &pubkey {
-        plugin.state().peerdata_cache.lock().get(pk).cloned()
-    } else {
-        None
-    };
     if verbosity == NotifyVerbosity::Error {
         log::warn!(
             "{}: pubkey: {} alias: {} message: {}",
@@ -105,6 +101,7 @@ pub async fn notify(
     if allow_mail && config.send_mail && config.notify_verbosity >= verbosity {
         let subject_clone = subject.to_owned();
         let body_clone = body.to_owned();
+        let collected_data = peer_data.map_or_else(|| "None".to_string(), ToString::to_string);
         tokio::spawn(async move {
             if let Err(e) = send_mail(
                 &config,
@@ -114,7 +111,7 @@ pub async fn notify(
                     alias,
                     pubkey.map_or("None".to_string(), |pk| pk.to_string()),
                     body_clone,
-                    cache.map_or("None".to_string(), |pd| pd.to_string())
+                    collected_data
                 ),
                 false,
             )
