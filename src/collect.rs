@@ -546,6 +546,7 @@ pub async fn ln_ping(
                         node and requires a restart of CLN"
                     ),
                     Some(pubkey),
+                    None,
                     NotifyVerbosity::Error,
                     should_notify(&plugin.state().abuse_cache, pubkey),
                 )
