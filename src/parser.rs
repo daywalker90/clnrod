@@ -18,7 +18,7 @@ use crate::{
 pub fn parse_rule(rule: &str) -> Result<Pairs<'_, Rule>, Error> {
     match RulesParser::parse(Rule::rule, rule) {
         Ok(mut pairs) => {
-            if pairs.as_str() != rule {
+            if pairs.as_str().trim() != rule.trim() {
                 warn!(
                     "Rule invalid! Issue is somewhere here: {}",
                     rule.replace(pairs.as_str(), ""),
@@ -355,6 +355,13 @@ mod tests {
     #[test]
     fn test_parse_rule_accepts_normal_rule() {
         assert!(parse_rule("public == true && their_funding_sat > 100000").is_ok());
+    }
+
+    #[test]
+    fn test_parse_rule_accepts_surrounding_whitespace_and_crlf() {
+        assert!(parse_rule(" public == true").is_ok());
+        assert!(parse_rule("public == true ").is_ok());
+        assert!(parse_rule(" \t public == true\r\n && their_funding_sat > 100000 \r\n").is_ok());
     }
 
     #[test]
