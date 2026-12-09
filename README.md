@@ -14,7 +14,7 @@
 </table>
 
 # clnrod
-Core lightning (CLN) plugin to allow/deny incoming channel opens (including zeroconf configuration) based on lists and/or a custom rule.
+`clnrod` is a Core Lightning (CLN) plugin that accepts or rejects incoming channel opens. It uses allow lists, deny lists, zeroconf lists, and custom rules.
 
 * [Installation](#installation)
 * [Building](#building)
@@ -22,157 +22,182 @@ Core lightning (CLN) plugin to allow/deny incoming channel opens (including zero
 * [Options](#options)
 
 # Installation
-For general plugin installation instructions see the plugins repo [README.md](https://github.com/lightningd/plugins/blob/master/README.md#Installation)
+For general plugin installation instructions, read the CLN plugins repository [README.md](https://github.com/lightningd/plugins/blob/master/README.md#Installation).
 
-Release binaries for
-* x86_64-linux-gnu
-* armv7-linux-gnueabihf (Raspberry Pi 32bit)
-* aarch64-linux-gnu (Raspberry Pi 64bit)
-* universal-apple-darwin (macOS x86_64 + aarch64)
+Download release binaries from the [release](https://github.com/daywalker90/clnrod/releases) page. The release page includes binaries for these targets:
+* `x86_64-linux-gnu`
+* `armv7-linux-gnueabihf` (Raspberry Pi 32-bit)
+* `aarch64-linux-gnu` (Raspberry Pi 64-bit)
+* `universal-apple-darwin` (macOS x86_64 and aarch64)
 
-can be found on the [release](https://github.com/daywalker90/clnrod/releases) page. If you are unsure about your architecture you can run ``uname -m``.
+If you do not know your architecture, run `uname -m`.
 
 # Building
-You can build the plugin yourself instead of using the release binaries.
-First clone the repo:
+You can build `clnrod` from source instead of downloading a release binary.
+
+1. Clone the repository:
 
 ```
 git clone https://github.com/daywalker90/clnrod.git
 ```
 
-Install a recent rust version ([rustup](https://rustup.rs/) is recommended).
+2. Install a recent Rust toolchain. We recommend [rustup](https://rustup.rs/).
 
-Then in the ``clnrod`` folder run:
+3. Run this command inside the `clnrod` folder:
 
 ```
 cargo build --release
 ```
 
-After that the binary will be here: ``target/release/clnrod``
+This command builds the binary at `target/release/clnrod`.
 
-Note: Release binaries are built with the ``optimized`` profile.
+Note: The release workflow builds release binaries with the `optimized` profile.
 
 # Documentation
-If you want to make sure that no channels open to you without going through this plugin, install it as an ``important-plugin``. CLN will stop completely if the plugin should ever crash. If you only install clnrod as a normal plugin and it crashes, all channels will be accepted as usual. If you configure any rules that do http requests, ``clnrod`` will use CLN's proxy if `always-use-proxy` is set.
-## Rpc methods
-New rpc methods with this plugin:
+Install `clnrod` as an `important-plugin` to make sure it checks every incoming channel open. With `important-plugin`, CLN stops if `clnrod` crashes. If you install `clnrod` as a normal plugin and it crashes, CLN accepts all channels without `clnrod` checks.
 
-* **clnrod-managelists** *listtype* *operation* *pubkey*
-    * add or remove node public keys to ``allowlist.txt``/``denylist.txt``/``zeroconflist.txt``
-    * will create a ``allowlist.txt.lock``/``denylist.txt.lock``/``zeroconflist.txt.lock`` to prevent contention
-    * stale lock files (older than 60 seconds) are removed automatically, and acquisition fails with an error after 120 seconds
-    * *listtype* is one of `allow`, `deny` or `zeroconf`
-    * the list type must match your block mode: in allow mode only `allow`, in deny mode only `deny`; `zeroconf` always works
-    * *operation* is one of `add` or `remove`
-    * *pubkey* is the node public key to add or remove from the allow, deny or zeroconf list
-* **clnrod-reload**
-    * reload ``allowlist.txt``/``denylist.txt``/``zeroconflist.txt``
-    * empty lines and lines starting with ``#`` or ``//`` are ignored in all list files
-* **clnrod-testrule** *pubkey* *public* *their_funding_sat* *rule*
-    * test your custom *rule* with a fake channel opening by a peer with *pubkey*, using the *public* and *their_funding_sat* values you provide
-    * sends a test email if you configure email notifications
-    * example: ``lightning-cli clnrod-testrule -k pubkey=02eadbd9e7557375161df8b646776a547c5cbc2e95b3071ec81553f8ec2cea3b8c public=true their_funding_sat=1000000 rule='amboss_terminal_web_rank < 1000'`` 
-* **clnrod-testmail**
-    * send a test mail to check your email config
-* **clnrod-testping** *pubkey* [*count*] [*length*]
-    * measure the time it takes in ms to send a *length* (Defaults to ``clnrod-pinglength``) bytes message to the node with *pubkey* and back. Pings *count* (Default: 3) times.
-    * returns the minimum, average, median and maximum ping time in ms
+When a custom rule sends HTTP requests, `clnrod` uses the CLN proxy if you enable `always-use-proxy`.
 
+## RPC methods
+This plugin adds these RPC methods:
+
+* **`clnrod-managelists`** *listtype* *operation* *pubkey*
+    * Adds or removes a node public key in `allowlist.txt`, `denylist.txt`, or `zeroconflist.txt`.
+    * Creates a lock file (`allowlist.txt.lock`, `denylist.txt.lock`, or `zeroconflist.txt.lock`) to prevent concurrent writes.
+    * Removes stale lock files older than 60 seconds automatically. Returns an error if it waits more than 120 seconds for the lock.
+    * *listtype*: Use `allow`, `deny`, or `zeroconf`.
+    * The list type must match your block mode. Use `allow` only in `allow` mode and `deny` only in `deny` mode. You can always use `zeroconf`.
+    * *operation*: Use `add` or `remove`.
+    * *pubkey*: The node public key to add or remove.
+* **`clnrod-reload`**
+    * Reloads `allowlist.txt`, `denylist.txt`, and `zeroconflist.txt`.
+    * Ignores empty lines and lines that start with `#` or `//` in all list files.
+* **`clnrod-testrule`** *pubkey* *public* *their_funding_sat* *rule*
+    * Tests a custom *rule* with a simulated channel open from *pubkey*.
+    * Uses the *public* and *their_funding_sat* values you provide.
+    * Sends a test email if you configure email notifications.
+    * Example: `lightning-cli clnrod-testrule -k pubkey=02eadbd9e7557375161df8b646776a547c5cbc2e95b3071ec81553f8ec2cea3b8c public=true their_funding_sat=1000000 rule='amboss_terminal_web_rank < 1000'`
+* **`clnrod-testmail`**
+    * Sends a test email to check your email configuration.
+* **`clnrod-testping`** *pubkey* [*count*] [*length*]
+    * Measures the round-trip ping time to *pubkey* in milliseconds.
+    * Sends *count* pings (default: `3`) with a message size of *length* bytes (default: `clnrod-pinglength`).
+    * Returns the minimum, average, median, and maximum ping times in milliseconds.
 
 ## Blockmode: allow
-Setting the blockmode to allow means:
-1. if a channel opener's pubkey is on the allowlist (``~/.lightning/<network>/clnrod/allowlist.txt``) the channel will always be accepted, no matter the custom rule
-2. if such a pubkey is not on the allowlist it has to face the custom rule if there is one, otherwise it will be rejected
-3. if the custom rule returns ``true`` the channel will be accepted, otherwise (``false``) it will be rejected
+In `allow` mode, `clnrod` evaluates each incoming channel open in this order:
+1. If the peer public key is in `~/.lightning/<network>/clnrod/allowlist.txt`, `clnrod` accepts the channel. It skips the custom rule.
+2. If the peer public key is not in `allowlist.txt`, `clnrod` checks the custom rule. If no custom rule exists, `clnrod` rejects the channel.
+3. If the custom rule returns `true`, `clnrod` accepts the channel. If it returns `false`, `clnrod` rejects the channel.
 
 ## Blockmode: deny
-Setting the blockmode to deny means:
-1. if a channel opener's pubkey is on the denylist (``~/.lightning/<network>/clnrod/denylist.txt``) the channel will always be denied, no matter the custom rule
-2. if such a pubkey is not on the denylist it has to face the custom rule if there is one, otherwise it will be accepted
-3. if the custom rule returns ``true`` the channel will be accepted, otherwise (``false``) it will be rejected
+In `deny` mode, `clnrod` evaluates each incoming channel open in this order:
+1. If the peer public key is in `~/.lightning/<network>/clnrod/denylist.txt`, `clnrod` rejects the channel. It skips the custom rule.
+2. If the peer public key is not in `denylist.txt`, `clnrod` checks the custom rule. If no custom rule exists, `clnrod` accepts the channel.
+3. If the custom rule returns `true`, `clnrod` accepts the channel. If it returns `false`, `clnrod` rejects the channel.
 
 ## Zeroconf channels
-If a channel tries to open a zeroconf channel (bit 50: `option_zeroconf`) it must be in the `zeroconflist.txt` file to be allowed to do so. All other restrictions from your block mode still apply! Zeroconf (`mindepth=0`) applies only to v1 channel opens (`openchannel`). It does not apply to v2 dual-funded opens (`openchannel2`).
+When a peer requests a zeroconf channel (bit 50: `option_zeroconf`), its public key must be in `zeroconflist.txt`. All other rules from your block mode and custom rule still apply. Zeroconf (`mindepth=0`) applies only to v1 channel opens (`openchannel`). It does not apply to v2 dual-funded opens (`openchannel2`).
 
 ## Logs/E-mails
-Email configuration is optional and everything gets logged regardless.
-* Accepted channels are always reported immediately: in the log, and by email when ``clnrod-notify-verbosity`` allows it.
-* Rejection emails (not on the list, custom rule returned false, errors) are throttled to at most one per peer per 24 hours, so a peer that keeps retrying cannot spam your inbox. The log is not throttled: every rejection is still written to the log.
-* Set ``clnrod-notify-verbosity`` to control which categories produce emails.
+Email configuration is optional. `clnrod` always writes all events to the log.
+* `clnrod` logs accepted channels immediately. It also sends an email immediately when `clnrod-notify-verbosity` allows it.
+* `clnrod` limits rejection emails (list rejections, custom rule rejections, and errors) to at most one per peer every 24 hours. This limit prevents excessive emails from repeated retries.
+* `clnrod` does not limit log output. It writes every rejection to the log.
+* Set `clnrod-notify-verbosity` to control which event types trigger emails.
 
 ## Abuse protection
-`clnrod` remembers rejected peers that are not in your gossip graph (no node announcement or no channels). After 3 rejected attempts within 2 hours they are rejected instantly for up to 2 hours, without expensive lookups. This also applies to custom rules that do not use ``cln_`` variables. Peers on the allow/zeroconf lists are exempt, and a peer that is eventually accepted is forgotten again. The remember list is capped at 1000 entries and entries are dropped after 24 hours.
+`clnrod` tracks rejected peers that have no node announcement or no channels in your gossip graph. After 3 rejected attempts within 2 hours, `clnrod` rejects that peer immediately for up to 2 hours without running data lookups. This rule also applies to custom rules that do not use `cln_` variables.
+
+Abuse protection does not apply to peers in `allowlist.txt` or `zeroconflist.txt`. When `clnrod` accepts a channel from a tracked peer, it removes that peer from the list. The list holds at most 1000 entries, and `clnrod` removes each entry after 24 hours.
 
 ## Custom rule
-The custom rule can make use of the following symbols:
-* ``&&`` logical and
-* ``||`` logical or
-* ``()`` parentheses to specify the order of operations
-* ``==`` equality
-* ``!=`` inequality
-* ``>=`` greater than or equal to
-* ``<=`` smaller than or equal to
-* ``>`` greater than
-* ``<`` smaller than
-* a boolean value is either ``true``, ``false``, ``1`` or ``0``
+You can use these operators and values in a custom rule:
+* `&&`: logical AND
+* `||`: logical OR
+* `()`: parentheses to set the order of operations
+* `==`: equal to
+* `!=`: not equal to
+* `>=`: greater than or equal to
+* `<=`: less than or equal to
+* `>`: greater than
+* `<`: less than
+* Boolean values: `true`, `false`, `1`, or `0`
 
 ### Variables
-Variables starting with ``cln_`` query your own gossip, ``amboss_`` the [Amboss](https://amboss.space) API and ``oneml_`` the [1ML](https://1ml.com/) API. Exceptions: ``cln_multi_channel_count`` reads your own channel list, and ``their_funding_sat``, ``public`` and ``ping`` come from the channel open attempt or a ping to the peer. `clnrod` caches collected data for 1 hour (up to 1000 entries). Changing `clnrod-customrule` resets this cache.
-* ``their_funding_sat``: how much sats they are willing to open with on their side
-* ``public``: if the peer intends to open the channel as public this will be ``true`` otherwise ``false``
-* ``ping`` ( :warning: DO NOT USE ON CLN 25.05 OR OLDER: your CLN ping command might get stuck and require a node restart!): time it takes in ms to send a ``clnrod-pinglength`` (Default: 256) bytes packet to the opener and back. Defaults to the median of 3 pings. Timeouts and errors will log but not flat out reject the channel, instead the timeout value of 5000 will be used. It is recommended to have email notifications on or watch the logs for ping timeouts (``Clnrod ping TIMEOUT``)
-* ``cln_node_capacity_sat``: the total capacity of the peer in sats
-* ``cln_channel_count``: the number of channels of the peer
-* ``cln_multi_channel_count``: Restrict the number of multiple channels between you and the peer. Only channels in an active or opening state are counted. Includes the channel from the opening attempt.
-* ``cln_has_clearnet``: if the peer has any clearnet addresses published this will be ``true`` otherwise ``false``
-* ``cln_has_tor``: if the peer has any tor addresses published this will be ``true`` otherwise ``false``
-* ``cln_anchor_support``: if the peer supports anchor channels this will be ``true`` otherwise ``false``
-* ``oneml_capacity``: capacity rank from 1ML
-* ``oneml_channelcount``: channel count rank from 1ML
-* ``oneml_age``: age rank from 1ML
-* ``oneml_growth``: growth rank from 1ML
-* ``oneml_availability``: availability rank from 1ML
-* ``amboss_capacity_rank``: capacity rank from amboss
-* ``amboss_channels_rank``: channels rank from amboss
-* ``amboss_has_email``: if this peer has published an email on amboss this will be ``true`` otherwise ``false``
-* ``amboss_has_linkedin``: if this peer has published a linkedin contact on amboss this will be ``true`` otherwise ``false``
-* ``amboss_has_nostr``: if this peer has published a nostr pubkey on amboss this will be ``true`` otherwise ``false``
-* ``amboss_has_telegram``: if this peer has published a telegram handle on amboss this will be ``true`` otherwise ``false``
-* ``amboss_has_twitter``: if this peer has published a twitter handle on amboss this will be ``true`` otherwise ``false``
-* ``amboss_has_website``: if this peer has published a website address on amboss this will be ``true`` otherwise ``false``
-* ``amboss_terminal_web_rank``: the [terminal.lightning](https://terminal.lightning.engineering/) rank pulled from amboss API
+Variable prefixes show the data source:
+* `cln_`: queries your local CLN gossip graph.
+* `amboss_`: queries the [Amboss](https://amboss.space) API.
+* `oneml_`: queries the [1ML](https://1ml.com/) API.
 
-Example: ``their_funding_sat >= 1000000 && their_funding_sat <= 50000000 && cln_multi_channel_count<=1 && (amboss_has_email==true || amboss_has_nostr==true)`` will accept channels that are between 1000000 and 50000000 sats in size and if there isn't an active/opening channel to this peer already and the peer has either an email or nostr info on amboss
+Exceptions: `cln_multi_channel_count` reads your local channel list. `their_funding_sat` and `public` come from the channel open request. `ping` measures a live ping to the peer.
+
+`clnrod` caches collected data for 1 hour (up to 1000 entries). Changing `clnrod-customrule` clears this cache.
+
+* `their_funding_sat`: The funding amount from the peer in sats.
+* `public`: `true` if the peer opens a public channel, otherwise `false`.
+* `ping` (:warning: DO NOT USE ON CLN 25.05 OR OLDER: the CLN `ping` command can hang and require a node restart.): The median round-trip time of 3 pings in milliseconds. Each ping sends `clnrod-pinglength` bytes (default: `256`). On a timeout or error, `clnrod` logs the problem and uses `5000` instead of rejecting the channel directly. Enable email notifications or monitor your logs for `Clnrod ping TIMEOUT`.
+* `cln_node_capacity_sat`: The total capacity of the peer in sats.
+* `cln_channel_count`: The number of channels the peer has.
+* `cln_multi_channel_count`: The number of active or opening channels between you and the peer, including the current open request. Use this variable to limit multiple channels with the same peer.
+* `cln_has_clearnet`: `true` if the peer publishes a clearnet address, otherwise `false`.
+* `cln_has_tor`: `true` if the peer publishes a Tor address, otherwise `false`.
+* `cln_anchor_support`: `true` if the peer supports anchor channels, otherwise `false`.
+* `oneml_capacity`: The capacity rank from 1ML.
+* `oneml_channelcount`: The channel count rank from 1ML.
+* `oneml_age`: The age rank from 1ML.
+* `oneml_growth`: The growth rank from 1ML.
+* `oneml_availability`: The availability rank from 1ML.
+* `amboss_capacity_rank`: The capacity rank from Amboss.
+* `amboss_channels_rank`: The channels rank from Amboss.
+* `amboss_has_email`: `true` if the peer publishes an email address on Amboss, otherwise `false`.
+* `amboss_has_linkedin`: `true` if the peer publishes a LinkedIn contact on Amboss, otherwise `false`.
+* `amboss_has_nostr`: `true` if the peer publishes a Nostr public key on Amboss, otherwise `false`.
+* `amboss_has_telegram`: `true` if the peer publishes a Telegram handle on Amboss, otherwise `false`.
+* `amboss_has_twitter`: `true` if the peer publishes a Twitter handle on Amboss, otherwise `false`.
+* `amboss_has_website`: `true` if the peer publishes a website address on Amboss, otherwise `false`.
+* `amboss_terminal_web_rank`: The [terminal.lightning](https://terminal.lightning.engineering/) rank from the Amboss API.
+
+Example:
+`their_funding_sat >= 1000000 && their_funding_sat <= 50000000 && cln_multi_channel_count<=1 && (amboss_has_email==true || amboss_has_nostr==true)`
+
+This rule accepts a channel when all of these conditions are true:
+* The peer funds between `1000000` and `50000000` sats.
+* You do not already have an active or opening channel with this peer.
+* The peer publishes an email address or a Nostr public key on Amboss.
 
 # How to set options
-`clnrod` is a dynamic plugin with dynamic options. You can start it while CLN is running and change its options while it runs. You have two different methods of setting the options:
+`clnrod` is a dynamic plugin with dynamic options. You can start `clnrod` while CLN runs and change its options without restarting CLN.
 
-1. When starting the plugin dynamically.
+You can set options in two ways:
 
-* Example: ``lightning-cli -k plugin subcommand=start plugin=/path/to/clnrod clnrod-blockmode=allow``
+1. Pass options when you start the plugin dynamically.
+   * Example: `lightning-cli -k plugin subcommand=start plugin=/path/to/clnrod clnrod-blockmode=allow`
 
-2. Permanently saving them in the CLN config file. :warning:If you want to do this while CLN is running you must use [setconfig](https://docs.corelightning.org/reference/lightning-setconfig) instead of manually editing your config file! :warning:If you have options in the config file (either by manually editing it or by using the ``setconfig`` command) make sure the plugin will start automatically with CLN (include ``plugin=/path/to/clnrod`` or have a symlink to ``clnrod`` in your ``plugins`` folder). This is because CLN will refuse to start with config options that don't have a corresponding plugin loaded. :warning:If you edit your config file manually while CLN is running and a line changes their line number CLN will crash when you use the [setconfig](https://docs.corelightning.org/reference/lightning-setconfig) command, so better stick to ``setconfig`` only during CLN's uptime!
+2. Save options permanently in the CLN configuration file.
+   * Example: `lightning-cli setconfig clnrod-blockmode allow`
+   * :warning: While CLN runs, use [setconfig](https://docs.corelightning.org/reference/lightning-setconfig) instead of editing the configuration file manually. Manual edits that shift line numbers can cause CLN to crash when you run `setconfig`.
+   * :warning: If your configuration file contains `clnrod` options, make sure CLN loads `clnrod` at startup. Add `plugin=/path/to/clnrod` to the configuration file, or put a symlink to `clnrod` in your `plugins` folder. CLN refuses to start if the configuration file contains options for an unloaded plugin.
 
-* Example: ``lightning-cli setconfig clnrod-blockmode allow``
-
-You can mix two methods and if you set the same option with different methods, it will pick the value from your most recently used method.
+You can combine both methods. If you set the same option with both methods, CLN uses the most recent value.
 
 # Options
-### general
-* ``clnrod-denymessage``: Message that `clnrod` sends to a rejected peer. This value cannot be empty. Defaults to `CLNROD: Channel rejected by channel acceptor, sorry!`.
-* ``clnrod-leakreason``: Boolean option to leak the reason why a channel was rejected, defaults to `false`
-* ``clnrod-blockmode``: Set the preferred block mode to *allow* or *deny*, defaults to *deny* (with no config clnrod accepts all channels, see Documentation)
-* ``clnrod-customrule``: Custom rule to accept channels (see Documentation). Defaults to none. Set to `""` with `setconfig` to clear it.
-* ``clnrod-pinglength``: Set the ping message length in bytes for custom rules (`1` to `65531`). Defaults to `256` bytes.
-### email
-Email delivery requires STARTTLS (for example, port 587). `clnrod` does not support implicit TLS (such as port 465).
-* ``clnrod-smtp-username``: smtp username for email notifications
-* ``clnrod-smtp-password``: smtp password for email notifications
-* ``clnrod-smtp-server``: smtp server for email notifications
-* ``clnrod-smtp-port``: smtp server port for email notifications
-* ``clnrod-email-from``: email "from" field for email notifications
-* ``clnrod-email-to``: email to send to for email notifications
-* ``clnrod-notify-verbosity``: Set email verbosity (case-insensitive). Defaults to `all`. Use one of these values:
-    * ``error``: errors during channel negotiation only
-    * ``accepted``: errors and accepted channels
-    * ``all``: errors, accepted channels, and rejected channels
+### General
+* `clnrod-denymessage`: Message that `clnrod` sends to a rejected peer. This value cannot be empty. Default: `CLNROD: Channel rejected by channel acceptor, sorry!`.
+* `clnrod-leakreason`: Include the rejection reason in the message to the peer. Default: `false`.
+* `clnrod-blockmode`: Set the block mode to `allow` or `deny`. Default: `deny`. With no configuration, `clnrod` accepts all channels. See [Documentation](#documentation).
+* `clnrod-customrule`: Custom rule that `clnrod` uses to accept channels. See [Custom rule](#custom-rule). Default: none. Set to `""` with `setconfig` to clear the rule.
+* `clnrod-pinglength`: Ping message length in bytes for custom rules (`1` to `65531`). Default: `256`.
+
+### Email
+Email delivery requires STARTTLS (for example, port 587). `clnrod` does not support implicit TLS (for example, port 465).
+* `clnrod-smtp-username`: SMTP username for email notifications.
+* `clnrod-smtp-password`: SMTP password for email notifications.
+* `clnrod-smtp-server`: SMTP server address for email notifications.
+* `clnrod-smtp-port`: SMTP server port for email notifications.
+* `clnrod-email-from`: Sender email address for email notifications.
+* `clnrod-email-to`: Recipient email address for email notifications.
+* `clnrod-notify-verbosity`: Set email notification verbosity (case-insensitive). Default: `all`. Use one of these values:
+    * `error`: errors during channel negotiation only.
+    * `accepted`: errors and accepted channels.
+    * `all`: errors, accepted channels, and rejected channels.
