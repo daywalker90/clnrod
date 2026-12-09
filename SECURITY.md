@@ -2,26 +2,26 @@
 
 ## Supported Versions
 
-Only the latest version is supported.
+This project supports only the latest version.
 
 ## Reporting a Vulnerability
 
-To report security vulnerabilities, please send an email to:
+Send security vulnerability reports by email to:
 - `daywalker990@gmx.de`
 
-Note: This email address is exclusively for vulnerability reporting.
+Note: Use this email address only for vulnerability reports.
 
-For all other inquiries/communication, please use the Github issues.
+For all other questions, open a GitHub issue.
 
 ## Signatures For Releases
 
-The following keys may be used to communicate sensitive information to
-developers:
+Use these keys to send sensitive information to the developers:
 
 | Name | Email | Fingerprint |
 |------|-------|-------------|
 | daywalker90 | `daywalker990@gmx.de` | 8A07 9421 A871 D0B1 0835 1193 7AB4 802E D5A6 39F3 |
 
-You can import a key by running the following command with that individual’s fingerprint:
-`gpg --keyserver hkps://keys.openpgp.org --recv-keys "<fingerprint>"`.
-Ensure that you put quotes around fingerprints containing spaces.
+Run this command with a fingerprint to import a key:
+`gpg --keyserver hkps://keys.openpgp.org --recv-keys "<fingerprint>"`
+
+Make sure you put quotes around fingerprints that contain spaces.

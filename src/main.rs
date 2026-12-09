@@ -60,13 +60,13 @@ async fn main() -> Result<(), anyhow::Error> {
     let opt_deny_message: DefaultStringConfigOption = ConfigOption::new_str_with_default(
         OPT_DENY_MESSAGE,
         &config_defaults.deny_message,
-        "Message to send to a peer if clnrod denies a channel.",
+        "Message that clnrod sends to a peer when it rejects a channel.",
     )
     .dynamic();
     let opt_leak_reason: DefaultBooleanConfigOption = ConfigOption::new_bool_with_default(
         OPT_LEAK_REASON,
         config_defaults.leak_reason,
-        "If you want to leak the reason for a channel rejection",
+        "Include the rejection reason in the message to the peer.",
     )
     .dynamic();
 
@@ -74,39 +74,59 @@ async fn main() -> Result<(), anyhow::Error> {
     let opt_block_mode: DefaultStringConfigOption = ConfigOption::new_str_with_default(
         OPT_BLOCK_MODE,
         &default_block_mode,
-        "Use 'allow' list or 'deny' list.",
+        "Set the block mode to 'allow' or 'deny'.",
     )
     .dynamic();
 
-    let opt_custom_rule: StringConfigOption =
-        ConfigOption::new_str_no_default(OPT_CUSTOM_RULE, "Custom rule matching, see README.md")
-            .dynamic();
+    let opt_custom_rule: StringConfigOption = ConfigOption::new_str_no_default(
+        OPT_CUSTOM_RULE,
+        "Set the custom rule to accept channels. See README.md.",
+    )
+    .dynamic();
 
     let opt_ping_length: DefaultIntegerConfigOption = ConfigOption::new_i64_with_default(
         OPT_PING_LENGTH,
         i64::from(config_defaults.ping_length),
-        "Length of the ping messages in bytes",
+        "Set the ping message length in bytes (1 to 65531).",
     )
     .dynamic();
 
-    let opt_smtp_username: StringConfigOption =
-        ConfigOption::new_str_no_default(OPT_SMTP_USERNAME, "Set smtp username").dynamic();
-    let opt_smtp_password: StringConfigOption =
-        ConfigOption::new_str_no_default(OPT_SMTP_PASSWORD, "Set smtp password").dynamic();
-    let opt_smtp_server: StringConfigOption =
-        ConfigOption::new_str_no_default(OPT_SMTP_SERVER, "Set smtp server").dynamic();
-    let opt_smtp_port: IntegerConfigOption =
-        ConfigOption::new_i64_no_default(OPT_SMTP_PORT, "Set smtp port").dynamic();
-    let opt_email_from: StringConfigOption =
-        ConfigOption::new_str_no_default(OPT_EMAIL_FROM, "Set email_from").dynamic();
-    let opt_email_to: StringConfigOption =
-        ConfigOption::new_str_no_default(OPT_EMAIL_TO, "Set email_to").dynamic();
+    let opt_smtp_username: StringConfigOption = ConfigOption::new_str_no_default(
+        OPT_SMTP_USERNAME,
+        "Set the SMTP username for email notifications.",
+    )
+    .dynamic();
+    let opt_smtp_password: StringConfigOption = ConfigOption::new_str_no_default(
+        OPT_SMTP_PASSWORD,
+        "Set the SMTP password for email notifications.",
+    )
+    .dynamic();
+    let opt_smtp_server: StringConfigOption = ConfigOption::new_str_no_default(
+        OPT_SMTP_SERVER,
+        "Set the SMTP server for email notifications.",
+    )
+    .dynamic();
+    let opt_smtp_port: IntegerConfigOption = ConfigOption::new_i64_no_default(
+        OPT_SMTP_PORT,
+        "Set the SMTP server port for email notifications.",
+    )
+    .dynamic();
+    let opt_email_from: StringConfigOption = ConfigOption::new_str_no_default(
+        OPT_EMAIL_FROM,
+        "Set the sender address for email notifications.",
+    )
+    .dynamic();
+    let opt_email_to: StringConfigOption = ConfigOption::new_str_no_default(
+        OPT_EMAIL_TO,
+        "Set the recipient address for email notifications.",
+    )
+    .dynamic();
 
     let default_notify_verbosity = config_defaults.notify_verbosity.to_string();
     let opt_notify_verbosity: DefaultStringConfigOption = ConfigOption::new_str_with_default(
         OPT_NOTIFY_VERBOSITY,
         &default_notify_verbosity,
-        "Set notification verbosity. Use 'error', 'accepted', or 'all'.",
+        "Set email notification verbosity. Use 'error', 'accepted', or 'all'.",
     )
     .dynamic();
 
@@ -118,18 +138,22 @@ async fn main() -> Result<(), anyhow::Error> {
         )
         .rpcmethod_from_builder(
             RpcMethodBuilder::new("clnrod-testrule", clnrod_testrule)
-                .description("Test custom rule")
+                .description("Test a custom rule with simulated channel parameters.")
                 .usage("pubkey public their_funding_sat rule"),
         )
-        .rpcmethod("clnrod-testmail", "Test mail config", clnrod_testmail)
+        .rpcmethod(
+            "clnrod-testmail",
+            "Send a test email to check the email configuration.",
+            clnrod_testmail,
+        )
         .rpcmethod_from_builder(
             RpcMethodBuilder::new("clnrod-testping", clnrod_testping)
-                .description("Test the ping to a node")
+                .description("Measure ping times to a peer node in milliseconds.")
                 .usage("pubkey [count] [length]"),
         )
         .rpcmethod_from_builder(
             RpcMethodBuilder::new("clnrod-managelists", clnrod_managelists)
-                .description("Manage allow, deny, or zeroconf list files.")
+                .description("Add or remove a public key in the allow, deny, or zeroconf list.")
                 .usage("listtype operation pubkey"),
         )
         .setconfig_callback(setconfig_callback)
