@@ -1,5 +1,36 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- `clnrod` now requires Rust 1.95.0 (MSRV) and uses updated dependencies.
+- `clnrod-testmail` now waits for SMTP delivery. It returns delivery errors as RPC errors instead of reporting success immediately.
+- `clnrod-testrule` now checks rule syntax before it collects peer data. Invalid rules fail immediately without lookups or pings.
+- `clnrod-pinglength` and `clnrod-testping` now cap ping length at 65531 bytes (the BOLT 1 maximum). Values of 65532 or more tell the peer not to send a pong.
+- Ping checks no longer sleep 250ms after the final ping.
+- `clnrod` now applies the 24-hour cooldown per peer to ping timeout emails.
+
+### Fixed
+- `clnrod-testrule` no longer writes partial peer data to `peerdata_cache`. Missing fields now return an error instead of panicking during later channel opens.
+- You can now clear `clnrod-customrule` with `setconfig` by setting it to `""`.
+- Clearing required SMTP options with `setconfig` now disables email sending. Setting `clnrod-smtp-port` to `0` also disables it.
+- Rules that use `cln_multi_channel_count` without gossip `cln_*` variables no longer require gossip data. They no longer fail with `COLLECT_DATA ERROR` for unannounced peers.
+- `clnrod` now treats nodes unknown to Amboss or 1ML as missing data and uses worst-case defaults. Null or partial Amboss replies and 1ML HTTP 404 or null ranks no longer retry and fail with `COLLECT_DATA ERROR`.
+- Switching `clnrod-blockmode` with `setconfig` now swaps the block mode and reloaded pubkey list atomically. Incoming channel opens no longer check the wrong list.
+- `clnrod` now swaps `alias_cache` atomically after it fetches `listnodes`. Notifications no longer show `alias: N/A` during a refresh or after a failed refresh.
+- `clnrod-managelists` now adds a leading newline before appending to files without a trailing newline. It writes lowercase pubkeys and matches pubkeys case-insensitively on removal.
+- `clnrod` now serializes `clnrod-managelists`, `clnrod-reload`, and block mode changes to prevent duplicates and race conditions.
+- `clnrod` now trims leading and trailing whitespace in pubkey and zeroconf list files. Whitespace-only lines no longer fail parsing.
+- Custom rules now accept leading whitespace and CRLF (`\r`) line endings.
+- `clnrod` no longer logs or emails rejected zeroconf channel requests as accepted. Peers not in `zeroconflist.txt` no longer clear abuse tracking before rejection.
+- Notifications now use peer data from the current attempt instead of `peerdata_cache`. Allowlist, denylist, and error emails no longer show stale data from earlier attempts or `clnrod-testrule`.
+- Caches, abuse tracking, and API rate limiters now use monotonic `Instant` clocks instead of wall-clock time. This prevents unsigned timestamp underflows and protects TTLs and cooldowns from clock jumps.
+- Cache hits in `peerdata_cache` no longer reset the 1-hour TTL.
+- `clnrod` now records abuse entries only after a custom rule rejection or error, not for accepted channels.
+- Abuse cache eviction now uses `max(last_try, last_notified)` so `clnrod` keeps recently notified entries longer.
+- Feature-bit checks no longer discard an earlier match when a later bit exceeds the peer's feature bitfield.
+- Updated stale RPC names, option and RPC help text, usage examples, and typos in logs and `README.md`.
+
 ## [0.7.1] - 2026-10-22
 
 ### Changed
