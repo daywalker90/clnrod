@@ -14,10 +14,10 @@ parking_lot = "0.13"
 pest = "2"
 pest_derive = "2"
 
-cln-rpc = "0.7"
-# cln-rpc = { path = "../lightning/cln-rpc/", version = "^0.6" }
-cln-plugin = "0.7"
-# cln-plugin = { path = "../lightning/plugins/", version = "^0.6" }
+cln-rpc = "0.8"
+# cln-rpc = { path = "../../lightning/cln-rpc/", version = "^0.8" }
+cln-plugin = "0.8"
+# cln-plugin = { path = "../../lightning/plugins/", version = "^0.8" }
 
 bitreq = { version = "0.4", features = [
     "async-https-rustls",
