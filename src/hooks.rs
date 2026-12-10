@@ -28,11 +28,7 @@ pub async fn openchannel_hook(
     plugin: Plugin<PluginState>,
     event: OpenchannelEvent,
 ) -> Result<OpenchannelAction, Error> {
-    let zeroconf_channel = event
-        .openchannel
-        .channel_type
-        .as_ref()
-        .is_some_and(|ct| ct.bits.contains(&50));
+    let zeroconf_channel = event.openchannel.channel_type.bits.contains(&50);
 
     match release_hook(
         plugin.clone(),
@@ -82,15 +78,25 @@ pub async fn openchannel2_hook(
     .await
     {
         Ok(_o) => Ok(Openchannel2Action {
+            channel_fee_max_base_msat: None,
+            channel_fee_max_proportional_thousandths: None,
             close_to: None,
             error_message: None,
+            funding_weight: None,
+            lease_fee_base_msat: None,
+            lease_fee_basis: None,
             result: Openchannel2Result::CONTINUE,
             our_funding_msat: None,
             psbt: None,
         }),
         Err(e) => Ok(Openchannel2Action {
+            channel_fee_max_base_msat: None,
+            channel_fee_max_proportional_thousandths: None,
             close_to: None,
             error_message: Some(e),
+            funding_weight: None,
+            lease_fee_base_msat: None,
+            lease_fee_basis: None,
             result: Openchannel2Result::REJECT,
             our_funding_msat: None,
             psbt: None,
