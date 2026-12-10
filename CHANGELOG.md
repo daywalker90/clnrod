@@ -1,9 +1,9 @@
 # Changelog
 
-## [Unreleased]
+## [0.7.2] - 2026-12-10
 
 ### Changed
-- `clnrod` now requires Rust 1.95.0 (MSRV) and uses updated dependencies.
+- `clnrod` now requires Rust 1.95.0 (MSRV) and uses updated dependencies, including `cln-rpc` 0.8 and `cln-plugin` 0.8.
 - `clnrod-testmail` now waits for SMTP delivery. It returns delivery errors as RPC errors instead of reporting success immediately.
 - `clnrod-testrule` now checks rule syntax before it collects peer data. Invalid rules fail immediately without lookups or pings.
 - `clnrod-pinglength` and `clnrod-testping` now cap ping length at 65531 bytes (the BOLT 1 maximum). Values of 65532 or more tell the peer not to send a pong.
